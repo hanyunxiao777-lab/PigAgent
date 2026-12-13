@@ -1,0 +1,13 @@
+{
+  "version": "demo-05",
+  "traits": [
+    {
+      "code": "IMF",
+      "name": "肌内脂肪含量",
+      "unit": "%",
+      "protocol": "模拟背最长肌样本",
+      "minimum": 0,
+      "integer": false
+    }
+  ]
+}

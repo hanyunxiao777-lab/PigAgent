@@ -1,0 +1,6 @@
+{
+  "replacements": {
+    "rounding": "up",
+    "aggregate": "sum_rounded"
+  }
+}

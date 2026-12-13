@@ -1,0 +1,205 @@
+/* 工作台共用色板与控件。局部内容保留足够行距以呈现中文解释及档案编号。 */
+:root{font:15px/1.65 "PingFang SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;color:#23253b;background:#fff;--ink:#23253b;--muted:#75798e;--accent:#6552db;--border:#e6e7f0;--pale:#f2f0ff;--radius:17px;--width:824px}
+*{box-sizing:border-box}
+body,h1,h2,h3,p{margin:0}
+body{min-width:320px}
+button,input,textarea,select{font:inherit;color:inherit}
+button{border:0;background:transparent;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background .15s,color .15s,box-shadow .15s,transform .15s;white-space:nowrap;border-radius:10px;padding:7px 11px}
+button:hover:not(:disabled){background:#eeedf8}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #a599ff;outline-offset:3px}
+svg.lucide{width:19px;height:19px;stroke-width:1.85;flex:none}
+a,.text{color:var(--accent);text-decoration:none;font-size:14px}
+.text{padding:4px 6px;gap:6px}
+.text svg.lucide{width:16px;height:16px}
+p{color:#64697e;overflow-wrap:anywhere}
+small,.quiet,.subtle{color:var(--muted);font-size:13px}
+button.primary,button.send{background:linear-gradient(115deg,#8062f1,#6152df);color:white;font-weight:550;padding:10px 18px;box-shadow:0 4px 10px #6757db16}
+button.primary:hover:not(:disabled),button.send:hover:not(:disabled){background:linear-gradient(115deg,#7453ed,#5040c9);box-shadow:0 5px 16px #6c57da38}
+button.soft{background:var(--pale);color:#5e4ac9;font-size:14px;padding:8px 14px}
+button.outline{border:1px solid #dcdcec;color:#55516c;padding:5px 16px}
+button.icon{width:34px;height:34px;padding:0;color:#797d93}
+button.danger,.danger{color:#b63b51}
+button.muted{color:var(--muted)}
+.good{color:#168572}
+.row{display:flex;align-items:center;gap:12px;min-width:0}
+.between{justify-content:space-between}
+.wrap{flex-wrap:wrap}
+.grow,.spacer{flex:1;min-width:0}
+.stack{display:flex;flex-direction:column;align-items:stretch;gap:17px;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.center{display:flex;justify-content:center;margin:auto}
+.splash{display:flex;align-items:center;justify-content:center;gap:12px;height:100dvh;color:var(--muted)}
+.spin{animation:rotate 1s linear infinite}
+@keyframes rotate{to{transform:rotate(360deg)}}
+
+/* 侧边栏按日期分组，只在历史区域内滚动，不遮挡账号入口。 */
+.layout{display:flex;height:100vh;height:100dvh;overflow:hidden}
+aside{display:flex;flex-direction:column;width:260px;flex:none;padding:22px 17px 14px;background:#f7f7fc;border-right:1px solid #ebebf3;z-index:4}
+.brand{font:750 23px/1.3 "Segoe UI",system-ui,sans-serif;letter-spacing:-.9px;gap:10px;padding:1px 0 1px 8px}
+.brand img{width:36px}
+.brand button{margin-left:auto}
+button.new{margin:27px 2px 21px;padding:12px 14px;border-radius:12px;font-size:15px}
+nav button,.histories button{width:100%;justify-content:flex-start;padding:10px 13px;gap:13px;text-align:left;color:#454960}
+nav button{margin:1px 0;font-weight:520}
+nav button svg.lucide{color:#62647c}
+aside button.chosen,aside button.chosen svg.lucide{background:#eae8ff;color:#6351d6}
+.recent{margin:19px 5px 0;border-top:1px solid #e6e6ef;padding:17px 0 3px 8px;color:#505267;font-size:14px}
+.recent .icon svg{width:16px}
+.histories{min-height:0;overflow:auto;padding:0 0 15px;scrollbar-width:thin;flex:1}
+.histories section>small{display:block;margin:14px 0 4px 13px;font-size:12px;color:#8b90a5}
+.histories button{font-size:14px;gap:10px;color:#61657b;padding:9px 13px}
+.histories button span,.crumb,.identity b,.attach span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.histories button svg.lucide{color:#9b9eb0;width:16px}
+.histories .quiet{margin:14px}
+.profile{margin-top:8px;border-top:1px solid #e4e4ee;border-radius:0;padding:16px 7px 3px;gap:11px;text-align:left;justify-content:flex-start}
+.avatar{display:grid;place-items:center;flex:none;width:36px;height:36px;color:#654cc4;font-weight:600;border-radius:50%;background:linear-gradient(120deg,#dfd9ff,#e4e5ff)}
+.identity{flex:1;min-width:0}
+.identity b,.identity small{display:block;font-size:14px}
+.identity small{font-size:12px}
+.profile>svg.lucide{color:#858aa1;width:17px}
+main{flex:1;min-width:0;display:flex;flex-direction:column;background:radial-gradient(ellipse at 72% 20%,#f3f1ff 0,transparent 47%),radial-gradient(ellipse at 24% 40%,#f6f9ff 0,transparent 45%),#fefeff}
+.topbar{padding:15px 30px;min-height:72px;gap:14px}
+.crumb{font-weight:600;font-size:16px}
+.badge,.pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;white-space:nowrap;color:#6b55c7;background:#f0edff;border-radius:20px;padding:4px 11px}
+.badge{padding:5px 12px;border:1px solid #e3dff9;color:#7866c1;background:#faf9ff}
+.badge i{width:6px;height:6px;border-radius:50%;background:#9383ec}
+.badge.live{background:#f2fbf9;color:#288473;border-color:#d4ece5}
+.badge.live i{background:#2eb299}
+.topbar .login{font-size:14px;border:1px solid #d8d4ed;background:#ffffffad;color:var(--accent)}
+.open-nav{display:none}
+.histories button.chosen svg.lucide{background:transparent}
+@media(min-width:841px){.collapsed aside{display:none}.collapsed .open-nav{display:flex}}
+
+/* 首页保持一个明显的输入焦点。装饰插图只出现在尚未绑定对话的欢迎区。 */
+.conversation{display:flex;flex-direction:column;flex:1;min-height:0;align-items:center;overflow-y:auto;padding:0 34px}
+.conversation.home{padding-bottom:24px}
+.home>*{flex:none}
+.hero,.composer,.starters,.inner{width:min(100%,var(--width))}
+.hero{position:relative;min-height:207px;display:flex;align-items:center;padding:15px 0 12px 6px;margin-top:auto}
+.hero>div{position:relative;z-index:1}
+.hero img{position:absolute;width:41%;max-height:232px;right:-1.5%;bottom:-12px;pointer-events:none}
+.kicker{font-weight:600;letter-spacing:1px;display:flex;align-items:center;gap:7px;color:#7560dc;font-size:14px}
+.kicker svg{fill:#dddaff}
+h1{font-size:28px;line-height:1.3;letter-spacing:-.7px}
+.hero h1{font-size:clamp(34px,3.2vw,48px);letter-spacing:-2px;line-height:1.35;margin:10px 0 8px;color:#202239}
+.hero em{font:750 1.07em/1.15 "Segoe UI",system-ui,sans-serif;letter-spacing:-2px;color:#735cde;background:linear-gradient(115deg,#8565ed,#5644ce);background-clip:text;-webkit-text-fill-color:transparent}
+.hero p{font-size:16px;color:#757a92;letter-spacing:.3px}
+.composer{background:#fff;border:1px solid #dbd9ef;border-radius:23px;padding:17px 19px 15px;box-shadow:0 8px 25px #5144950b;flex:none}
+.home .composer{border-color:#d3ccfc;padding:21px 21px 17px;box-shadow:0 14px 36px #51419910,0 0 0 4px #9b92ef0b;position:relative}
+.composer:focus-within,.home .composer:focus-within{border-color:#a79bef;box-shadow:0 10px 35px #6453d51a,0 0 0 3px #9c88ff12}
+.composer textarea{display:block;border:0;box-shadow:none!important;background:transparent;resize:none;width:100%;padding:1px 5px;font-size:16px;line-height:1.7;outline:0;height:72px}
+.home .composer textarea{height:99px}
+::placeholder{color:#9798aa}
+.tools{gap:9px}
+.tools button{font-size:14px}
+.tools .soft{background:#f6f6fa;color:#5c6078;border:1px solid #ebebf2;padding:6px 11px;max-width:49%;gap:7px}
+.tools .mode{color:#6754cc;gap:7px}
+.mode svg:last-child{width:14px}
+.tools svg.lucide{width:17px}
+.tools .send{background:#705ce4;border-radius:50%;height:42px;width:42px;padding:0;flex:none}
+.send svg.lucide{width:23px;height:23px;stroke-width:2.3}
+.send:disabled{opacity:.74}
+.starters{margin:34px 0 auto;padding-bottom:26px}
+h3{font-size:16px;font-weight:600}
+.starters h3{font-size:15px;color:#565971}
+.suggestions{margin-top:13px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.suggestions button{flex-direction:column;align-items:stretch;background:#ffffffc9;border:1px solid #e6e6f0;padding:18px 19px;gap:3px;white-space:normal;border-radius:16px;text-align:left;box-shadow:0 4px 10px #65608304}
+.suggestions button:hover{background:white;border-color:#cbbeff;box-shadow:0 9px 19px #5741bd0f;transform:translateY(-2px)}
+.suggestions .row{margin-bottom:8px}
+.tile{display:inline-grid;place-items:center;width:38px;height:38px;background:#eeebff;color:#7862dc;border-radius:11px;flex:none}
+.tile svg.lucide{width:22px;height:22px}
+.suggestions button:nth-child(2) .tile{color:#348aca;background:#e7f3ff}
+.suggestions button:nth-child(3) .tile{color:#21a28a;background:#e3f7ef}
+.suggestions .row>svg{color:#b1b5c8;width:17px}
+.suggestions button>span{font-size:13px;color:#7e8195}
+.suggestions button>b{font-size:15px}
+footer{text-align:center;font-size:12px;color:#878ba3;padding:15px 20px 19px}
+
+/* 回复与任务卡区分模型原文和后端确认的实际状态。 */
+.feed{flex:1;overflow-y:auto;min-height:120px;width:100%;scrollbar-width:thin}
+.inner{margin:12px auto;padding:4px 5px 30px}
+.bubble{background:#ece9ff;border-radius:17px 17px 4px 17px;padding:13px 20px;max-width:85%;margin:28px 0 24px auto;width:fit-content;white-space:pre-wrap;overflow-wrap:anywhere}
+.assistant{align-items:flex-start;gap:14px}
+.assistant img{width:33px}
+.answer{min-width:0;flex:1;overflow-wrap:anywhere}
+.answer>.row{height:33px}
+.answer>p,.multiline{white-space:pre-wrap;line-height:1.95;color:#373b50}
+.answer>p,.answer>small{margin:7px 0;display:block}
+.answer details{margin-top:15px}
+.result-box{padding:16px 19px;background:#fff;border:1px solid var(--border);border-radius:16px;margin-top:12px;max-width:520px}
+.result-box p{margin:12px 0;font-size:14px}
+.result-box .row+.row{margin-top:13px}
+/* 数据、任务、知识库页面共享面板样式。 */
+.page{flex:1;overflow:auto;min-height:0}
+.content{margin:30px auto 70px;width:min(880px,100% - 60px);gap:17px}
+.box,.list-item{background:white;border:1px solid var(--border);border-radius:var(--radius);padding:22px;min-width:0}
+.list-item{text-align:left;padding:16px 20px;white-space:normal;overflow-wrap:anywhere}
+.list-item .grow{font-weight:550}
+.list-item small{display:block;font-weight:400}
+.list-item>svg:last-child{color:#9193a8}
+.box p{font-size:14px}
+.tabs{border-bottom:1px solid var(--border);gap:6px}
+.tabs button{border-radius:0;color:var(--muted);padding:9px 16px;border-bottom:2px solid transparent}
+.tabs .on{color:var(--accent);border-color:var(--accent);font-weight:600}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:12px}
+.metrics>div{padding:13px 18px;border-radius:13px;background:#f3f2fd}
+.metrics b{display:block;font:650 24px/1.6 system-ui}
+.step{padding:14px 0 0;border-top:1px solid var(--border);min-width:0;overflow-wrap:anywhere}
+.step p{margin-top:6px}
+.empty{text-align:center;color:var(--muted);padding:75px 12px}
+details{font-size:14px;min-width:0}
+summary{cursor:pointer;color:#6457ba}
+pre{background:#f6f7fc;overflow:auto;max-height:360px;border-radius:12px;padding:15px;font:13px/1.65 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+/* 表单、原生对话框和反馈消息。 */
+dialog{border:0;border-radius:21px;padding:0;width:min(470px,94vw);max-height:88dvh;color:inherit;box-shadow:0 25px 110px #28234133}
+dialog::backdrop,.shade{background:#23214352;backdrop-filter:blur(4px)}
+dialog header{padding:20px 25px 12px;background:white;position:sticky;top:0}
+h2{font-size:20px}
+.modal-body{padding:8px 25px 25px}
+.modal-body p{font-size:14px}
+input,textarea,select{width:100%;min-width:0;outline:none;border:1px solid #dbdeeb;border-radius:10px;background:white;padding:10px 12px;font-size:14px}
+select{cursor:pointer}
+input:focus,textarea:focus,select:focus{border-color:#9e8de6;box-shadow:0 0 0 3px #765ce812}
+input[type=file]{font-size:13px;cursor:pointer}
+input[type=file]::file-selector-button{background:#f0edff;color:#6556b8;border:0;border-radius:6px;padding:6px 10px;margin-right:10px}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);flex:none}
+label{display:flex;flex-direction:column;gap:7px;font-size:14px;color:#55586e}
+label.check{flex-direction:row;align-items:center;cursor:pointer}
+fieldset{margin:0;padding:0;border:0;min-width:0}
+.codebox{font:14px/1.6 Consolas,monospace;min-height:118px;resize:vertical}
+.notice,.toast{background:#f2f0ff;padding:12px 16px;border-radius:11px;color:#604eab;overflow-wrap:anywhere}
+.warning{color:#b56b18}
+.toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);max-width:90vw;width:max-content;color:white;background:#34334d;box-shadow:0 6px 25px #35354b2e;display:flex;align-items:center;gap:16px;cursor:pointer;z-index:10}
+@media(max-width:1060px){aside{width:226px;padding-left:12px;padding-right:12px}.suggestions button{padding:14px}.hero p{font-size:14px}.hero img{bottom:0}}
+@media(max-width:840px){
+  aside{display:none}.open-nav{display:inline-flex}.mobile aside{display:flex;position:fixed;inset:0 auto 0 0;width:min(84vw,286px);box-shadow:5px 0 28px #39356d21}
+  .shade{position:fixed;inset:0;z-index:3}.topbar{padding:12px 17px;min-height:64px;gap:9px}
+  .conversation{padding:0 22px}.hero{min-height:187px}.hero img{bottom:-10px}
+}
+@media(max-width:610px){
+  :root{font-size:14px}.topbar{padding:9px 12px;gap:6px;min-height:57px}.crumb{font-size:15px}.badge{font-size:11px;padding:3px 8px}.topbar .login{padding:4px 11px}
+  .conversation{padding:0 16px}.conversation.home{padding-bottom:6px}
+  .hero{padding:0 2px 17px;min-height:154px;align-items:flex-end}
+  .hero img{width:38%;right:-3%;bottom:33px}
+  .kicker{font-size:12px;letter-spacing:0}
+  .hero h1{font-size:clamp(22px,6.6vw,34px);letter-spacing:-1px;margin:8px 0 12px}
+  .hero em{letter-spacing:-1.2px}
+  .hero p{font-size:13px}
+  .home .composer,.composer{padding:13px 12px;border-radius:18px}
+  .home .composer textarea{height:88px}.composer textarea{height:64px;font-size:15px}
+  .tools{gap:4px}.tools .soft,.tools button{padding:6px 8px;gap:4px;font-size:12px}
+  .tools .soft{max-width:40%}.tools .send{width:36px;height:36px}.tools .mode{gap:4px}
+  .tools svg.lucide{width:15px}.tools .send svg.lucide{width:20px}
+  .starters{margin-top:23px;padding-bottom:4px}
+  .suggestions{grid-template-columns:1fr;gap:9px;margin-top:8px}
+  .suggestions button{display:grid;grid-template-columns:45px 1fr;align-items:center;padding:10px 15px;gap:0;position:relative;border-radius:14px}
+  .suggestions button>b{font-size:14px}.suggestions button>span{font-size:12px;grid-column:2}
+  .suggestions .row{grid-row:span 2;margin:0}.suggestions .row>svg{position:absolute;right:15px}
+  .tile{width:34px;height:34px}.tile svg.lucide{width:19px;height:19px}
+  .content{width:calc(100% - 32px);margin-top:16px;gap:13px}
+  .content h1{font-size:22px}.box,.list-item{padding:15px}.grid{grid-template-columns:1fr}
+  .assistant img{width:26px}.assistant{gap:9px}.answer>.row{height:26px}
+  footer{padding:11px 12px calc(11px + env(safe-area-inset-bottom));font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

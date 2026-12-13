@@ -1,0 +1,8 @@
+{
+  "version": "synthetic-v1",
+  "traits": [
+    {"code": "BF_RAW", "name": "背膘厚", "aliases": ["backfat thickness"], "unit": "mm", "protocol": "虚构测定 A", "minimum": 0},
+    {"code": "LMA", "name": "眼肌面积", "aliases": ["Loin eye muscle area"], "unit": "cm²", "protocol": "虚构测定 A", "minimum": 0},
+    {"code": "DEMO_SCORE", "name": "模拟积分", "integer": true, "unit": "分", "protocol": "独立随机数，仅供软件演示", "minimum": 0, "maximum": 100}
+  ]
+}

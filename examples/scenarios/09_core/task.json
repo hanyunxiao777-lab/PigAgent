@@ -1,0 +1,84 @@
+{
+  "preview": true,
+  "inputs": {
+    "tables": [
+      "examples/scenarios/09_core/animals.csv"
+    ]
+  },
+  "cohorts": {},
+  "core": {
+    "members": [
+      "CORE001",
+      "CORE002",
+      "CORE003",
+      "CORE004",
+      "CORE005",
+      "CORE006",
+      "CORE007",
+      "CORE008",
+      "CORE009",
+      "CORE010",
+      "CORE011",
+      "CORE012",
+      "CORE013",
+      "CORE014",
+      "CORE015",
+      "CORE016",
+      "CORE017",
+      "CORE018",
+      "CORE019",
+      "CORE020",
+      "CORE021",
+      "CORE022",
+      "CORE023",
+      "CORE024",
+      "CORE025",
+      "CORE026",
+      "CORE027",
+      "CORE028",
+      "CORE029",
+      "CORE030",
+      "CORE031",
+      "CORE032",
+      "CORE033",
+      "CORE034",
+      "CORE035",
+      "CORE036",
+      "CORE037",
+      "CORE038",
+      "CORE039",
+      "CORE040",
+      "CORE041",
+      "CORE042",
+      "CORE043",
+      "CORE044",
+      "CORE045",
+      "CORE046",
+      "CORE047",
+      "CORE048"
+    ],
+    "start": "2026-01-01",
+    "cutoff": "2026-01-31"
+  },
+  "cull": {
+    "sex": "母",
+    "mode": "AND",
+    "rules": [
+      {
+        "field": "age_months",
+        "op": ">=",
+        "value": 42,
+        "unit": "月"
+      }
+    ]
+  },
+  "replacements": {
+    "basis": "closing_stock",
+    "rates": {
+      "公": "20%",
+      "母": "18%"
+    },
+    "rounding": "nearest",
+    "aggregate": "sum_rounded"
+  }
+}

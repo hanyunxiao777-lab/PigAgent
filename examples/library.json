@@ -1,0 +1,54 @@
+{
+  "scenarios": {
+    "01_growth": {
+      "title": "生长性状与群体结构",
+      "description": "从芯片质控到主成分分析，查看个体在群体中的分布。"
+    },
+    "02_sows": {
+      "title": "母猪繁殖与更新",
+      "description": "统计核心群和更新需求，体验补交取整规则后续跑。"
+    },
+    "03_feed": {
+      "title": "料重比评估",
+      "description": "按参考群和候选群划分样本，使用 GBLUP 评估料重比。"
+    },
+    "04_quality": {
+      "title": "芯片质量控制",
+      "description": "识别高缺失样本和位点，查看质控后的群体结构。"
+    },
+    "05_meat": {
+      "title": "肉质性状模型比较",
+      "description": "在同一批次上比较两种肌内脂肪含量评估模型。"
+    },
+    "06_imputation": {
+      "title": "多芯片对齐与填充",
+      "description": "合并两组芯片，处理互补链和缺失位点。"
+    },
+    "07_index": {
+      "title": "综合指数与选留",
+      "description": "联合生长和繁殖记录，根据六项性状权重筛选候选个体。"
+    },
+    "08_mating": {
+      "title": "系谱与选配",
+      "description": "结合亲缘关系和同窝限制，对候选配对评分并分配。"
+    },
+    "09_core": {
+      "title": "核心群管理",
+      "description": "根据月龄和群体规则，计算淘汰与后备更新需求。"
+    },
+    "10_full_chain": {
+      "title": "综合育种全流程",
+      "description": "从多表和双芯片建档开始，串联评估、选留、配种和核心群管理。"
+    }
+  },
+  "tutorials": {
+    "preview": {"title": "快速预览 PCA", "description": "用最小芯片材料熟悉从建档到查看报告的步骤。", "task": "tutorials/basics/preview.json"},
+    "partial": {"title": "部分交付与补件", "description": "先统计核心群，再补充取整规则计算后备数量。", "task": "tutorials/basics/partial.json"},
+    "simulated": {"title": "自定义积分性状", "description": "用模拟积分和独立的性状字典展示扩展字段。", "task": "tutorials/traits/task.json"}
+  },
+  "knowledge": {
+    "cases": "公开育种案例.md",
+    "records": "育种记录演练.md",
+    "calculations": "育种计算练习.md"
+  }
+}

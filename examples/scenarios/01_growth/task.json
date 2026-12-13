@@ -1,0 +1,23 @@
+{
+  "inputs": {
+    "tables": [
+      "examples/scenarios/01_growth/animals.csv"
+    ],
+    "registry": "examples/scenarios/01_growth/traits.json",
+    "genotypes": [
+      {
+        "ped": "examples/scenarios/01_growth/chip.ped",
+        "map_file": "examples/scenarios/01_growth/chip.map",
+        "assembly": "SIMULATED-v1"
+      }
+    ]
+  },
+  "preview": true,
+  "cohorts": {},
+  "qc": {
+    "population": "all"
+  },
+  "pca": {
+    "n_components": 3
+  }
+}

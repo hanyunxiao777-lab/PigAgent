@@ -1,0 +1,13 @@
+{
+  "inputs": {
+    "tables": ["examples/tutorials/traits/files/synthetic.csv"],
+    "registry": "examples/tutorials/traits/traits.json",
+    "genotypes": [
+      {"ped": "examples/tutorials/traits/files/synthetic.ped", "map_file": "examples/tutorials/traits/files/synthetic.map"}
+    ]
+  },
+  "preview": true,
+  "cohorts": {},
+  "qc": {"population": "all"},
+  "pca": {"n_components": 2}
+}

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 245" fill="none">
+<!-- 原创育种助手。背景轨迹、双螺旋和小猪分别绘制，适配高分屏。 -->
+<defs>
+ <linearGradient id="ear" x2=".8" y2="1"><stop stop-color="#ffd3d3"/><stop offset=".5" stop-color="#ff989e"/><stop offset="1" stop-color="#c36596"/></linearGradient>
+ <radialGradient id="head" cx=".37" cy=".25" r=".8"><stop stop-color="#fff"/><stop offset=".51" stop-color="#fff5f6"/><stop offset=".8" stop-color="#ffdbde"/><stop offset="1" stop-color="#d5b4f0"/></radialGradient>
+ <radialGradient id="pink" cx=".44" cy=".23" r=".81"><stop stop-color="#ffd2cb"/><stop offset=".75" stop-color="#ff9ca7"/><stop offset="1" stop-color="#ea729c"/></radialGradient>
+ <linearGradient id="purple" x1=".3" y1="0" x2=".74" y2="1"><stop stop-color="#c2b8ff"/><stop offset=".45" stop-color="#9180fa"/><stop offset="1" stop-color="#5945cf"/></linearGradient>
+ <linearGradient id="glass" x2="1" y2=".5"><stop stop-color="#9285fa" stop-opacity=".04"/><stop offset=".5" stop-color="#b9b0ff"/><stop offset="1" stop-color="#eeeaff"/></linearGradient>
+ <radialGradient id="lit"><stop stop-color="#f698a3"/><stop offset="1" stop-color="#ffb7b7" stop-opacity="0"/></radialGradient>
+ <filter id="blur" x="-50%" y="-150%" width="200%" height="400%"><feGaussianBlur stdDeviation="8"/></filter>
+ <path id="star" d="M0 -13 Q1 -2 11 0 Q1 1 0 13 Q-2 1 -11 0 Q-2 -2 0 -13"/>
+</defs>
+<ellipse cx="222" cy="208" rx="99" ry="9" fill="#b5a6ef" opacity=".34" filter="url(#blur)"/>
+<ellipse cx="206" cy="132" rx="170" ry="38" stroke="url(#glass)" stroke-width="1.4" transform="rotate(-16 206 132)"/>
+<ellipse cx="203" cy="122" rx="139" ry="52" stroke="#d3cefc" stroke-dasharray="3 6" transform="rotate(22 203 122)"/>
+<circle cx="67" cy="182" r="6" fill="url(#purple)"/><circle cx="339" cy="74" r="6" fill="url(#pink)"/>
+<use href="#star" fill="#9b8cff" transform="translate(120 57) scale(.9)"/><use href="#star" fill="#ffb486" transform="translate(316 132) scale(.75)"/>
+<use href="#star" fill="#ada3ff" transform="translate(99 165) scale(.5)"/>
+<g transform="translate(309 34) rotate(25)" stroke-linecap="round">
+<path d="M-8 5H8M-5 12H5M-7 24H7M-10 31H10M-5 38H5M-6 51H6" stroke="#9cacf5" stroke-width="2.5"/>
+<path d="M-10 0C-10 20 10 14 10 30S-10 42 -10 58" stroke="#9a88fe" stroke-width="5"/>
+<path d="M10 0C10 20 -10 14 -10 30S10 42 10 58" stroke="#68cbd4" stroke-width="5"/>
+</g>
+<g transform="rotate(-6 205 125)">
+<path d="M161 204Q152 157 201 151Q251 149 250 206Z" fill="url(#purple)"/>
+<path d="M192 163L205 203L221 163" fill="#ffe7ec"/>
+<path d="M143 82Q118 18 176 58L171 82M237 62Q303 12 268 99" fill="url(#ear)" stroke="#ffd0d1" stroke-width="7" stroke-linejoin="round"/>
+<path d="M139 126C139 26 269 22 276 117C280 191 137 200 139 126Z" fill="url(#head)"/>
+<ellipse cx="159" cy="129" rx="18" ry="12" fill="url(#lit)"/><ellipse cx="242" cy="132" rx="21" ry="13" fill="url(#lit)"/>
+<g fill="#413457"><ellipse cx="169" cy="112" rx="6" ry="9"/><ellipse cx="226" cy="113" rx="6" ry="9"/></g>
+<g fill="#fff"><circle cx="167" cy="109" r="2"/><circle cx="224" cy="110" r="2"/></g>
+<path d="M188 149Q195 157 202 149" stroke="#975373" stroke-width="3" stroke-linecap="round"/>
+<rect x="171" y="119" width="49" height="30" rx="15" fill="url(#pink)"/>
+<ellipse cx="186" cy="134" rx="3.8" ry="6" fill="#bb526b"/><ellipse cx="204" cy="134" rx="3.8" ry="6" fill="#bb526b"/>
+<path d="M144 104C147 26 266 23 269 108" stroke="url(#purple)" stroke-width="9"/>
+<rect x="130" y="95" width="16" height="36" rx="8" fill="url(#purple)"/>
+<rect x="255" y="95" width="32" height="44" rx="15" fill="url(#purple)"/>
+<ellipse cx="274" cy="116" rx="10" ry="16" fill="#e8e4ff"/><use href="#star" transform="translate(274 116) scale(.6)" fill="#8067eb"/>
+<path d="M271 135Q270 155 228 155" stroke="#7560cb" stroke-width="4" stroke-linecap="round"/><rect x="218" y="150" width="18" height="10" rx="5" fill="#7463bc"/>
+</g>
+<path d="M108 202Q205 212 309 202" stroke="#b8b2f4" stroke-width="2" stroke-linecap="round"/>
+<rect x="149" y="175" width="30" height="30" rx="14" fill="url(#pink)" transform="rotate(15 164 190)"/>
+<rect x="235" y="175" width="30" height="30" rx="14" fill="url(#pink)" transform="rotate(-15 250 190)"/>
+<path d="M162 198L161 204M252 198L253 204" stroke="#ce6686" stroke-width="3" stroke-linecap="round"/>
+</svg>

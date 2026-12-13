@@ -1,0 +1,22 @@
+{
+  "inputs": {
+    "tables": [
+      "examples/scenarios/04_quality/animals.csv"
+    ],
+    "genotypes": [
+      {
+        "ped": "examples/scenarios/04_quality/chip.ped",
+        "map_file": "examples/scenarios/04_quality/chip.map",
+        "assembly": "SIMULATED-v1"
+      }
+    ]
+  },
+  "preview": true,
+  "cohorts": {},
+  "qc": {
+    "population": "all"
+  },
+  "pca": {
+    "n_components": 3
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "version": "demo-02",
+  "traits": [
+    {
+      "code": "TNB",
+      "name": "总产仔数",
+      "unit": "头",
+      "protocol": "第二胎分娩记录",
+      "minimum": 0,
+      "integer": true
+    },
+    {
+      "code": "NBA",
+      "name": "产活仔数",
+      "unit": "头",
+      "protocol": "第二胎分娩记录",
+      "minimum": 0,
+      "integer": true
+    }
+  ]
+}

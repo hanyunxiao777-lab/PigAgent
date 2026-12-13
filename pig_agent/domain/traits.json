@@ -1,0 +1,14 @@
+{
+  "version": "1.0",
+  "traits": [
+    {"code": "TNB", "name": "总产仔数", "aliases": ["产仔总数", "total number born"], "integer": true, "minimum": 0},
+    {"code": "NBA", "name": "产活仔数", "aliases": ["活仔数", "number born alive"], "integer": true, "minimum": 0},
+    {"code": "CV", "name": "窝均匀度", "aliases": ["窝均匀度CV"], "minimum": 0},
+    {"code": "AGE", "name": "校正达120kg日龄", "aliases": ["校正达120 kg日龄"], "minimum": 0},
+    {"code": "FCR", "name": "料重比", "aliases": ["feed conversion ratio", "30–120 kg料重比"], "minimum": 0},
+    {"code": "BF", "name": "校正达120kg背膘厚", "aliases": ["校正达120 kg背膘厚"], "minimum": 0},
+    {"code": "BF_RAW", "name": "背膘厚", "aliases": ["原始背膘厚", "backfat thickness", "back fat thickness"], "minimum": 0},
+    {"code": "LMT", "name": "眼肌厚", "aliases": ["眼肌厚度", "loin muscle thickness"], "minimum": 0},
+    {"code": "LMA", "name": "眼肌面积", "aliases": ["loin eye muscle area", "loin muscle area"], "minimum": 0}
+  ]
+}

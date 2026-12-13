@@ -1,0 +1,13 @@
+{
+  "version": "demo-03",
+  "traits": [
+    {
+      "code": "FCR",
+      "name": "料重比",
+      "unit": "kg/kg",
+      "protocol": "30至100 kg阶段累计耗料除以增重",
+      "minimum": 0,
+      "integer": false
+    }
+  ]
+}

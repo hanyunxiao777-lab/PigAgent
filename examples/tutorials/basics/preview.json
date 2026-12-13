@@ -1,0 +1,12 @@
+{
+  "inputs": {
+    "tables": ["examples/tutorials/basics/animals.csv"],
+    "genotypes": [
+      {"ped": "examples/tutorials/basics/demo.ped", "map_file": "examples/tutorials/basics/demo.map"}
+    ]
+  },
+  "preview": true,
+  "cohorts": {},
+  "qc": {"population": "all"},
+  "pca": {"n_components": 2}
+}

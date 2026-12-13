@@ -1,0 +1,21 @@
+{
+  "version": "demo-01",
+  "traits": [
+    {
+      "code": "BF_RAW",
+      "name": "背膘厚",
+      "unit": "mm",
+      "protocol": "100 kg阶段模拟超声测定",
+      "minimum": 0,
+      "integer": false
+    },
+    {
+      "code": "LMA",
+      "name": "眼肌面积",
+      "unit": "cm²",
+      "protocol": "100 kg阶段模拟超声测定",
+      "minimum": 0,
+      "integer": false
+    }
+  ]
+}

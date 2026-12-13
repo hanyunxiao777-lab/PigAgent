@@ -1,0 +1,13 @@
+{
+  "inputs": {"tables": ["examples/tutorials/basics/animals.csv"]},
+  "cohorts": {},
+  "core": {
+    "members": ["P01", "P02", "P03", "P04"],
+    "start": "2026-01-01",
+    "cutoff": "2026-01-31"
+  },
+  "replacements": {
+    "basis": "closing_stock",
+    "rates": {"母": "18%"}
+  }
+}

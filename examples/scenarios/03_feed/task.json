@@ -1,0 +1,138 @@
+{
+  "inputs": {
+    "tables": [
+      "examples/scenarios/03_feed/animals.csv"
+    ],
+    "registry": "examples/scenarios/03_feed/traits.json",
+    "genotypes": [
+      {
+        "ped": "examples/scenarios/03_feed/chip.ped",
+        "map_file": "examples/scenarios/03_feed/chip.map",
+        "assembly": "SIMULATED-v1"
+      }
+    ]
+  },
+  "preview": true,
+  "cohorts": {
+    "groups": {
+      "reference": {
+        "animal_ids": [
+          "SIM3-001",
+          "SIM3-002",
+          "SIM3-003",
+          "SIM3-004",
+          "SIM3-005",
+          "SIM3-006",
+          "SIM3-007",
+          "SIM3-008",
+          "SIM3-009",
+          "SIM3-010",
+          "SIM3-011",
+          "SIM3-012",
+          "SIM3-013",
+          "SIM3-014",
+          "SIM3-015",
+          "SIM3-016",
+          "SIM3-017",
+          "SIM3-018",
+          "SIM3-019",
+          "SIM3-020",
+          "SIM3-021",
+          "SIM3-022",
+          "SIM3-023",
+          "SIM3-024",
+          "SIM3-025",
+          "SIM3-026",
+          "SIM3-027",
+          "SIM3-028",
+          "SIM3-029",
+          "SIM3-030",
+          "SIM3-031",
+          "SIM3-032",
+          "SIM3-033",
+          "SIM3-034",
+          "SIM3-035",
+          "SIM3-036",
+          "SIM3-037",
+          "SIM3-038",
+          "SIM3-039",
+          "SIM3-040",
+          "SIM3-041",
+          "SIM3-042",
+          "SIM3-043",
+          "SIM3-044",
+          "SIM3-045",
+          "SIM3-046",
+          "SIM3-047",
+          "SIM3-048",
+          "SIM3-049",
+          "SIM3-050",
+          "SIM3-051",
+          "SIM3-052",
+          "SIM3-053",
+          "SIM3-054",
+          "SIM3-055",
+          "SIM3-056",
+          "SIM3-057",
+          "SIM3-058",
+          "SIM3-059",
+          "SIM3-060",
+          "SIM3-061",
+          "SIM3-062",
+          "SIM3-063",
+          "SIM3-064",
+          "SIM3-065",
+          "SIM3-066",
+          "SIM3-067",
+          "SIM3-068",
+          "SIM3-069",
+          "SIM3-070",
+          "SIM3-071",
+          "SIM3-072",
+          "SIM3-073",
+          "SIM3-074",
+          "SIM3-075",
+          "SIM3-076",
+          "SIM3-077",
+          "SIM3-078",
+          "SIM3-079",
+          "SIM3-080"
+        ]
+      },
+      "candidate": {
+        "animal_ids": [
+          "SIM3-081",
+          "SIM3-082",
+          "SIM3-083",
+          "SIM3-084",
+          "SIM3-085",
+          "SIM3-086",
+          "SIM3-087",
+          "SIM3-088",
+          "SIM3-089",
+          "SIM3-090",
+          "SIM3-091",
+          "SIM3-092",
+          "SIM3-093",
+          "SIM3-094",
+          "SIM3-095",
+          "SIM3-096",
+          "SIM3-097",
+          "SIM3-098",
+          "SIM3-099",
+          "SIM3-100"
+        ]
+      }
+    }
+  },
+  "qc": {
+    "population": "reference"
+  },
+  "models": {
+    "feed": {
+      "model_id": "gblup",
+      "trait_code": "FCR",
+      "higher_is_better": false
+    }
+  }
+}

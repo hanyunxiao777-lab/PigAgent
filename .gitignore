@@ -1,0 +1,24 @@
+# Local settings and runtime state
+.pigagent/
+.env
+.env.*
+*.local.ini
+*.key
+*.log
+*.sqlite3
+*.npz
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+
+# Editor and operating system
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

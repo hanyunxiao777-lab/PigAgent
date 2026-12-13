@@ -1,0 +1,210 @@
+{
+  "preview": true,
+  "inputs": {
+    "tables": [
+      "examples/scenarios/07_index/animals.csv",
+      "examples/scenarios/07_index/growth.csv",
+      "examples/scenarios/07_index/litters.csv"
+    ],
+    "registry": "examples/scenarios/07_index/traits.json",
+    "genotypes": [
+      {
+        "dataset": "Z",
+        "assembly": "DEMO-7",
+        "ped": "examples/scenarios/07_index/Z.ped",
+        "map_file": "examples/scenarios/07_index/Z.map"
+      }
+    ]
+  },
+  "cohorts": {
+    "cutoff": "2026-01-31",
+    "groups": {
+      "reference": {
+        "animal_ids": [
+          "IND001",
+          "IND002",
+          "IND003",
+          "IND004",
+          "IND005",
+          "IND006",
+          "IND007",
+          "IND008",
+          "IND009",
+          "IND010",
+          "IND011",
+          "IND012",
+          "IND013",
+          "IND014",
+          "IND015",
+          "IND016",
+          "IND017",
+          "IND018",
+          "IND019",
+          "IND020",
+          "IND021",
+          "IND022",
+          "IND023",
+          "IND024",
+          "IND025",
+          "IND026",
+          "IND027",
+          "IND028",
+          "IND029",
+          "IND030",
+          "IND031",
+          "IND032",
+          "IND033",
+          "IND034",
+          "IND035",
+          "IND036",
+          "IND037",
+          "IND038",
+          "IND039",
+          "IND040",
+          "IND041",
+          "IND042",
+          "IND043",
+          "IND044",
+          "IND045",
+          "IND046",
+          "IND047",
+          "IND048"
+        ]
+      },
+      "candidate": {
+        "animal_ids": [
+          "IND049",
+          "IND050",
+          "IND051",
+          "IND052",
+          "IND053",
+          "IND054",
+          "IND055",
+          "IND056",
+          "IND057",
+          "IND058",
+          "IND059",
+          "IND060"
+        ]
+      },
+      "index_base": {
+        "animal_ids": [
+          "IND001",
+          "IND002",
+          "IND003",
+          "IND004",
+          "IND005",
+          "IND006",
+          "IND007",
+          "IND008",
+          "IND009",
+          "IND010",
+          "IND011",
+          "IND012",
+          "IND013",
+          "IND014",
+          "IND015",
+          "IND016",
+          "IND017",
+          "IND018",
+          "IND019",
+          "IND020",
+          "IND021",
+          "IND022",
+          "IND023",
+          "IND024",
+          "IND025",
+          "IND026",
+          "IND027",
+          "IND028",
+          "IND029",
+          "IND030",
+          "IND031",
+          "IND032",
+          "IND033",
+          "IND034",
+          "IND035",
+          "IND036",
+          "IND037",
+          "IND038",
+          "IND039",
+          "IND040"
+        ]
+      }
+    }
+  },
+  "qc": {
+    "population": "reference"
+  },
+  "index": {
+    "bindings": {
+      "TNB": "TNB",
+      "CV": "CV",
+      "AGE": "AGE",
+      "FCR": "FCR",
+      "BF": "BF",
+      "LMT": "LMT"
+    },
+    "weights": {
+      "TNB": 1,
+      "CV": -1,
+      "AGE": -1,
+      "FCR": -1,
+      "BF": -1,
+      "LMT": 1
+    }
+  },
+  "models": {
+    "TNB": {
+      "model_id": "gblup",
+      "trait_code": "TNB"
+    },
+    "CV": {
+      "model_id": "gblup",
+      "trait_code": "CV"
+    },
+    "AGE": {
+      "model_id": "gblup",
+      "trait_code": "AGE"
+    },
+    "FCR": {
+      "model_id": "gblup",
+      "trait_code": "FCR"
+    },
+    "BF": {
+      "model_id": "gblup",
+      "trait_code": "BF"
+    },
+    "LMT": {
+      "model_id": "gblup",
+      "trait_code": "LMT"
+    }
+  },
+  "selection": {
+    "candidates": [
+      "IND049",
+      "IND050",
+      "IND051",
+      "IND052",
+      "IND053",
+      "IND054",
+      "IND055",
+      "IND056",
+      "IND057",
+      "IND058",
+      "IND059",
+      "IND060"
+    ],
+    "stage": "测定",
+    "cutoff": "2026-01-31",
+    "rules": [],
+    "quotas": {
+      "公": 2,
+      "母": 4
+    },
+    "per_litter": {
+      "公": 1,
+      "母": 1
+    }
+  }
+}

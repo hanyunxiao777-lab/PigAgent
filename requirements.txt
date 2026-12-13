@@ -1,0 +1,22 @@
+numpy==2.4.4
+python-calamine==0.10.0
+filelock==4.3.2
+scikit-learn==1.8.0
+lightgbm==4.7.0
+xgboost==3.4.1
+torch==2.15.0
+transformers==5.3.0
+sentencepiece==0.2.3
+openai==2.26.0
+Django==5.2.20
+djangorestframework==3.18.3
+drf-spectacular==0.30.0
+asgiref==3.13.0
+uvicorn==0.46.0
+
+# MySQL 驱动，负责账号、会话与业务持久化，rsa 扩展支持密码认证。
+PyMySQL[rsa]==1.2.4
+# Redis 客户端，负责任务队列和报告缓存。
+redis==8.2.0
+# Milvus 客户端，启用远端向量检索时使用。
+pymilvus==3.0.3

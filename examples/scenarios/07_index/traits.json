@@ -1,0 +1,53 @@
+{
+  "version": "sim-business-v1",
+  "traits": [
+    {
+      "code": "TNB",
+      "name": "总产仔数",
+      "unit": "头",
+      "protocol": "演示批次-TNB",
+      "minimum": 0,
+      "integer": true
+    },
+    {
+      "code": "CV",
+      "name": "窝内初生重变异系数",
+      "unit": "%",
+      "protocol": "演示批次-CV",
+      "minimum": 0,
+      "integer": false
+    },
+    {
+      "code": "AGE",
+      "name": "模拟达标日龄",
+      "unit": "天",
+      "protocol": "演示批次-AGE",
+      "minimum": 0,
+      "integer": true
+    },
+    {
+      "code": "FCR",
+      "name": "料重比",
+      "unit": "kg/kg",
+      "protocol": "演示批次-FCR",
+      "minimum": 0,
+      "integer": false
+    },
+    {
+      "code": "BF",
+      "name": "模拟校正背膘厚",
+      "unit": "mm",
+      "protocol": "演示批次-BF",
+      "minimum": 0,
+      "integer": false
+    },
+    {
+      "code": "LMT",
+      "name": "眼肌厚",
+      "unit": "mm",
+      "protocol": "演示批次-LMT",
+      "minimum": 0,
+      "integer": false
+    }
+  ]
+}

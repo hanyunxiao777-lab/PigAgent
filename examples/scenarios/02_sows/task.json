@@ -1,0 +1,58 @@
+{
+  "inputs": {
+    "tables": [
+      "examples/scenarios/02_sows/animals.csv"
+    ],
+    "registry": "examples/scenarios/02_sows/traits.json"
+  },
+  "preview": true,
+  "cohorts": {},
+  "core": {
+    "members": [
+      "SIM2-001",
+      "SIM2-002",
+      "SIM2-003",
+      "SIM2-004",
+      "SIM2-005",
+      "SIM2-006",
+      "SIM2-007",
+      "SIM2-008",
+      "SIM2-009",
+      "SIM2-010",
+      "SIM2-011",
+      "SIM2-012",
+      "SIM2-013",
+      "SIM2-014",
+      "SIM2-015",
+      "SIM2-016",
+      "SIM2-017",
+      "SIM2-018",
+      "SIM2-019",
+      "SIM2-020",
+      "SIM2-021",
+      "SIM2-022",
+      "SIM2-023",
+      "SIM2-024",
+      "SIM2-025",
+      "SIM2-026",
+      "SIM2-027",
+      "SIM2-028",
+      "SIM2-029",
+      "SIM2-030",
+      "SIM2-031",
+      "SIM2-032",
+      "SIM2-033",
+      "SIM2-034",
+      "SIM2-035",
+      "SIM2-036"
+    ],
+    "start": "2026-01-01",
+    "cutoff": "2026-01-31"
+  },
+  "replacements": {
+    "basis": "closing_stock",
+    "rates": {
+      "母": "15%"
+    }
+  }
+}

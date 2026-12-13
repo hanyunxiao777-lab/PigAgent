@@ -1,0 +1,93 @@
+{
+  "preview": true,
+  "inputs": {
+    "tables": [
+      "examples/scenarios/08_mating/animals.csv"
+    ]
+  },
+  "cohorts": {},
+  "pairs": {
+    "males": [
+      "PAIR01",
+      "PAIR02",
+      "PAIR03",
+      "PAIR04",
+      "PAIR05"
+    ],
+    "females": [
+      "PAIR06",
+      "PAIR07",
+      "PAIR08",
+      "PAIR09",
+      "PAIR10",
+      "PAIR11",
+      "PAIR12",
+      "PAIR13",
+      "PAIR14",
+      "PAIR15"
+    ],
+    "method": "A/2",
+    "features": {
+      "PAIR01": {
+        "demo": 65
+      },
+      "PAIR02": {
+        "demo": 56
+      },
+      "PAIR03": {
+        "demo": 84
+      },
+      "PAIR04": {
+        "demo": 82
+      },
+      "PAIR05": {
+        "demo": 57
+      },
+      "PAIR06": {
+        "demo": 87
+      },
+      "PAIR07": {
+        "demo": 56
+      },
+      "PAIR08": {
+        "demo": 64
+      },
+      "PAIR09": {
+        "demo": 82
+      },
+      "PAIR10": {
+        "demo": 74
+      },
+      "PAIR11": {
+        "demo": 74
+      },
+      "PAIR12": {
+        "demo": 90
+      },
+      "PAIR13": {
+        "demo": 60
+      },
+      "PAIR14": {
+        "demo": 73
+      },
+      "PAIR15": {
+        "demo": 55
+      }
+    },
+    "weights": {
+      "male.demo": 0.5,
+      "female.demo": 0.5,
+      "relationship": -1
+    },
+    "score_version": "demo8"
+  },
+  "matching": {
+    "total_litters": 9,
+    "scale": "A/2",
+    "forbid_same_litter": true,
+    "max_relationship": 0.05,
+    "male_capacity": 2,
+    "female_capacity": 1,
+    "rules": []
+  }
+}
