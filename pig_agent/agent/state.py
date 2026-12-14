@@ -61,6 +61,10 @@ def log_event(root, event, **fields):
         warnings.warn(f"日志写入失败（{type(exc).__name__}）", RuntimeWarning)
 
 
+class PlanNotFound(ValueError):
+    """当前账号下没有此修订。读库故障不能转换为未提交。"""
+
+
 class RunNotFound(ValueError):
     """账户库中缺少运行。调度器可移除失效的队列引用，连接故障须保留引用。"""
 
@@ -110,7 +114,7 @@ class Store:
         row = con.execute(f"SELECT body FROM {table} WHERE id=?", (key,)).fetchone()
         if not row:
             if plan:
-                raise ValueError(f"工作空间内找不到方案 {key}")
+                raise PlanNotFound(f"工作空间内找不到方案 {key}")
             raise RunNotFound(f"工作空间内找不到运行 {key}")
         return json.loads(row[0])
 

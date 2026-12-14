@@ -82,7 +82,8 @@ python -X utf8 -m pig_agent.agent map-columns examples/scenarios/01_growth/anima
 | `[llm]` | LLM 模型名、接口地址、访问密钥和请求超时。接入示例见下方 |
 | `[retrieval]` | BGE-M3 与 BM25 混合检索。可用 `model_path` 指定已下载的模型目录 |
 | `[milvus]` | 可选的远端向量集合。关闭时使用本地 NPZ 索引 |
-| `[agent]`、`[scheduler]` | 对话动作上限、计算名额、账号排队、租约与重试 |
+| `[agent]`、`[scheduler]` | 对话动作上限、Trace 记录、计算名额、账号排队、租约与重试 |
+| `[harness]` | [会话记忆与工具路由](docs/Agent.md#上下文与执行控制)、错误修正、限次重试和草案回读。默认按需调用 LLM 整理历史需求，可用 `task_state_enabled=false` 改用本地规则 |
 
 **接入 LLM**
 

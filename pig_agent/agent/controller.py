@@ -16,6 +16,7 @@ from pig_agent.agent.planning.modes import expand, provenance, validate_grant
 from pig_agent.agent.planning.planner import compile_steps, implementation_id, pending_rules
 from pig_agent.agent.runtime.queue import queue_for
 from pig_agent.agent.runtime.run_control import cancel
+from .harness.recovery import commit
 from .state import DEFAULT_WORKSPACE, TERMINAL, Store, log_event, token
 
 
@@ -178,7 +179,7 @@ class LocalAgent:
             staged_report=sha256(folder / "report.json"),
         )
         plan["plan_hash"] = digest(plan)
-        self.store.save_plan(plan, previous)
+        commit(self, plan, previous)
         return self.get_plan(plan_id)
 
     def get_plan(self, plan_id):

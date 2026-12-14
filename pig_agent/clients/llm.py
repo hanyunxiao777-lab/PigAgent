@@ -22,7 +22,7 @@ class LLMClient:
     使用 with 或 close 释放连接资源。
     """
 
-    def __init__(self, config: ConfigParser) -> None:
+    def __init__(self, config: ConfigParser, *, max_retries: int = 2) -> None:
         """读取 [llm] 的模型、地址和超时设置，解析凭据并初始化 SDK。
 
         按 LLM_API_KEY、PIGAGENT_LLM_KEY 和 INI 的顺序读取密钥。凭据缺失或仅含空白时抛出 ValueError，
@@ -35,6 +35,8 @@ class LLMClient:
             raise ValueError("请在 config.ini 的 [llm] 填写 key，或设置 LLM_API_KEY 后再使用自然语言对话")
         self.model = setting(config, "llm", "model").strip()
         self._client = OpenAI(
+            # 会话自行管理共享重试预算，其余客户端保留原有两次 SDK 重试。
+            max_retries=max_retries,
             api_key=api_key,
             base_url=base_url,
             timeout=float(setting(config, "llm", "timeout", "60")),
