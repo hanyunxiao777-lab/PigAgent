@@ -24,7 +24,8 @@ def main(url):
             agent = ExampleAgent(Path(tmp))
             try:
                 inputs,sample = scenario("01_growth")
-                plan = agent.draft_plan(dict(sample["settings"],inputs=inputs))
+                draft = agent.draft_plan(dict(sample["settings"],inputs=inputs))
+                plan = agent.store.read(draft["plan_id"], plan=True)
                 run_id,_ = agent.store.create_run(plan,agent._prepare(plan))
                 sent = deliver(agent.store,queue,account)
                 assert sent==1
