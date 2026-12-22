@@ -1,5 +1,26 @@
 # Local settings and runtime state
 .pigagent/
+/config.ini
+/_reversa_docs/
+/docs/*.json
+/docs/*实施说明.md
+/docs/*架构方案.md
+/docs/Agent-platform-*.md
+/docs/Agent-consistency.md
+/docs/agent-artifacts-execution-context.md
+/frontend/PigAgent-demo.html
+*.pem
+*.pfx
+*.sqlite
+*.db
+*.jsonl
+*.sql
+*.bak
+*.local
+*.tmp
+node_modules/
+coverage/
+.coverage
 .env
 .env.*
 *.local.ini

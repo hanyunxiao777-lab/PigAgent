@@ -12,8 +12,12 @@ from pig_agent.config import load_config
 from pig_agent.paths import Workspace, directory
 from .queue import RedisQueue, SchedulingUnavailable, scheduler_number
 from .run_control import advance, finish_cancel
+from pig_agent.agent.orchestration.professional import select_ready
+from pig_agent.domains.breeding.tool_catalog import CALCULATIONS
+from pig_agent.domains.breeding.adaptation import bind_inputs
 from pig_agent.agent.state import RunNotFound, Store, TERMINAL, token
 from .supervisor import claim_worker, launch, stop_children
+from pig_agent.agent.harness.governance import expired, block, resident_mb
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +65,8 @@ class Dispatcher:
                 if not Workspace(base, key).matches(self.queue.target):
                     continue
                 store = self.store_for(account)
+                from .outbox import deliver
+                deliver(store,self.queue,account)
                 with store.reader() as con:
                     records = con.execute("SELECT id FROM dispatches ORDER BY id").fetchall()
             except (RuntimeError, ValueError, OSError):
@@ -87,21 +93,36 @@ class Dispatcher:
             try:
                 snapshot = store.read(run_id)
                 step = snapshot["steps"][key]
+                exceeded = expired(snapshot, step)
+                if snapshot.get("limits") and proc.poll() is None:
+                    rss = resident_mb(proc)
+                    if rss is not None and rss > (step.get("limits") or snapshot["limits"])["memory_mb"]:
+                        exceeded = "工作进程内存超过配置上限"
                 # 先在事务外停止进程。发布时仍需再核对尝试编号与取消标志。
                 if (snapshot["status"] != "RUNNING" or step.get("attempt_id") != attempt
-                        or step["lease_expires_at"] <= time()):
+                        or exceeded or step["lease_expires_at"] <= time()):
                     stop_children({key: proc})
                 code = proc.poll()
                 if code is None and time() < step["heartbeat_at"] + self.heartbeat:
                     continue
+                if code is None:
+                    try:
+                        slots.renew()
+                    except (RuntimeError,OSError):
+                        stop_children({key:proc})
+                        code = proc.poll()
+                        exceeded = "部署级资源租约续租失败"
                 with store.change(run_id) as run:
                     step = run["steps"][key]
-                    if step.get("attempt_id") != attempt or run["status"] in TERMINAL:
+                    if (step.get("attempt_id") != attempt or run["status"] in TERMINAL
+                            or step["status"] not in ("RUNNING","CANCELLING")):
                         pass  # 已撤销的执行资格不允许提交任何内容。
                     elif run["status"] == "CANCELLING":
                         if code is not None:
                             step.update(status="CANCELLED", ended_at=time())
                             self.finish_stopping(run)
+                    elif exceeded:
+                        block(run, key, exceeded)
                     elif step["lease_expires_at"] <= time():
                         if code is not None:
                             self.retry(step, "执行租约已过期")
@@ -113,7 +134,8 @@ class Dispatcher:
                         if code == 0 and path.is_file():
                             try:
                                 result = json.loads(path.read_text(encoding="utf8"))
-                                step.update(result, ended_at=time())
+                                from pig_agent.agent.tool_gateway import accept_worker_output
+                                step.update(accept_worker_output(result, run, key), ended_at=time())
                             except (OSError, ValueError, TypeError):
                                 self.retry(step, "执行结果无法读取")
                         else:
@@ -171,10 +193,21 @@ class Dispatcher:
                 self.recover(account, run)
                 advance(run)
                 if run["status"] in ("QUEUED", "RUNNING"):
+                    if run["status"] == "QUEUED" and expired(run):
+                        run["status"] = "RUNNING"
+                        advance(run)
                     current = sum(s["status"] == "RUNNING" for s in run["steps"].values())
-                    key = next((k for k, s in run["steps"].items() if s["status"] == "READY"), None)
+                    key = select_ready(run)
+                    if key is not None:
+                        try:
+                            ports = bind_inputs(run["steps"][key], run["steps"], run["dataset_snapshot_id"])
+                        except (ValueError, KeyError, TypeError):
+                            block(run, key, "上游产物绑定无效，请复核计划")
+                            run["status"] = "RUNNING"
+                            advance(run)
+                            key = None
                     if current < run["max_workers"] and key is not None:
-                        slots = claim_worker(store)
+                        slots = claim_worker(store,self.lease+15)
                     if slots is not None:
                         # 转到轮转末尾必须得到 Redis 确认。断线时回滚领取，禁止绕过队列。
                         self.queue.add(account, run_id, rotate=True)
@@ -182,6 +215,8 @@ class Dispatcher:
                         directory = store.root / "runs" / run_id / attempt
                         directory.mkdir(parents=True)
                         step = run["steps"][key]
+                        step["input_ports"] = ports
+                        step["dispatch_agent"] = CALCULATIONS[step["tool_id"]].owner
                         now = time()
                         run["status"] = "RUNNING"
                         step.update(status="RUNNING", started_at=now, attempt_dir=str(directory),

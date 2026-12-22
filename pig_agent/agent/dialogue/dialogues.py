@@ -60,7 +60,7 @@ class Dialogues:
     @staticmethod
     def _public(chat):
         """结构化记忆只供服务端恢复，列表、历史及发送响应均沿用原有公开字段。"""
-        return {k: v for k, v in chat.items() if k != "_task_state"}
+        return {k: v for k, v in chat.items() if k not in {"_task_state", "_pending"}}
 
     def _read(self, con, key):
         """从当前用户库按精确编号读取对话。编号不能用作任意文件名。"""
@@ -68,6 +68,19 @@ class Dialogues:
         if not row:
             raise ValueError("未找到会话")
         return json.loads(row[0])
+
+    def progress(self, key):
+        from pathlib import Path
+        if not re.fullmatch("[a-f0-9]{32}", key):
+            raise ValueError("未找到会话")
+        with self.store.reader() as con:
+            revision = self._read(con, key)["revision"]
+        path = Path(self.store.root) / "checkpoints" / (key + ".json")
+        if path.is_file():
+            state = json.loads(path.read_text(encoding="utf8"))
+            if state["revision"] == revision:
+                return state
+        return dict(revision=revision, phase="idle", active=[], done=[], replans=0)
 
     def history(self, key, limit, offset):
         """从最新消息向前分页，页面内部恢复发送顺序，返回当前修订供下一轮提交。"""
@@ -106,6 +119,7 @@ class Dialogues:
                 validate_grant(request, authorization)
             session = Conversation(self.agent, request=request, plan_id=chat["plan_id"])
             session.authorization = authorization
+            session.checkpoint_scope = (key, revision)
             try:
                 session.turn_number = revision
                 memory = chat.pop("_task_state", None)
@@ -114,10 +128,27 @@ class Dialogues:
                 # 只恢复用户文本和最终回答，完整方案、内部工具响应与文件清单不回传给模型。
                 for turn in turns:
                     message = turn["reply"].get("message")
-                    if message:
-                        session.history.extend([{"role": "user", "content": turn["text"]},
-                                                {"role": "assistant", "content": message["answer"]}])
-                reply = session.ask(text)["reply"]
+                    if message and turn["reply"].get("message_source") not in {"local_preference", "local_review"}:
+                        route = turn["reply"].get("facts", {}).get("supervisor", {}).get("route")
+                        if route == "missing_input":
+                            continue
+                        session.last_route = route
+                        target = session.history
+                        if route == "knowledge" and session.policy.supervisor:
+                            target = session.knowledge_history
+                        else:
+                            session.history_numbers.append(turn["seq"])
+                        target.extend([{"role": "user", "content": turn["text"]},
+                                       {"role": "assistant", "content": message["answer"]}])
+                if text.split()[:1] in (["/correct"], ["/approve"], ["/reject"]):
+                    from pig_agent.agent.ingestion.corrections import review
+                    reply = review(session, chat, turns, text)
+                else:
+                    if chat.get("_pending"):
+                        raise ValueError("请先批准或驳回校正预览")
+                    reply = session.ask(text)["reply"]
+                    if reply["facts"].get("quality_examples") and request:
+                        reply["facts"]["quality_source"] = request["inputs"]
                 if session.plan:
                     chat["plan_id"] = session.plan["plan_id"]
                 elif session.new_analysis and session.policy.task_state and session.task_state.cursor:

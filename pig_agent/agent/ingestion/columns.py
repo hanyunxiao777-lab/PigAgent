@@ -22,10 +22,11 @@ EVENT_FIELDS = {
 }
 
 
-def _model_fields(state, config):
+def _model_fields(state, config, workspace=None, resources=None):
     """分批要求 LLM 逐列判断，后续轮次附上原问题及对应回答。模型无写入和确认权限。"""
     from openai import OpenAIError
     from pig_agent.clients import LLMClient
+    from pig_agent.agent.model_gateway import ModelGateway
 
     targets = {k: list(names) for k, names in {**LABELS, **EVENT_FIELDS}.items()}
     for spec in state["dictionary"]["traits"]:
@@ -44,17 +45,18 @@ def _model_fields(state, config):
     )
     previous = {r["column"]: r for r in state.get("rows", [])}
     result = {}
+    gateway = ModelGateway(config, workspace, resources)
     try:
-        with LLMClient(config) as client:
+        with LLMClient(config, max_retries=0) as client:
             for start in range(0, len(state["columns"]), 32):
                 batch = state["columns"][start:start + 32]
                 items = [dict(column=c, hint=state["known"].get(c),
                               previous_question=previous.get(c, {}).get("question", ""),
                               answers=state["answers"].get(c, [])) for c in batch]
-                response = client.chat([
+                response = gateway.call(client, [
                     {"role": "system", "content": prompt},
                     {"role": "user", "content": json.dumps(dict(columns=items, targets=targets), ensure_ascii=False)},
-                ], max_tokens=4096)
+                ], stage="field_review", max_tokens=4096)
                 payload = json.loads(response.choices[0].message.content or "")
                 if not isinstance(payload, dict) or set(payload) != {"fields"} or not isinstance(payload["fields"], list):
                     raise ValueError("模型表头响应格式不正确")
@@ -131,7 +133,7 @@ def _refresh(state):
     return state
 
 
-def begin_review(path, *, sheet=None, registry=None, use_llm=True, config=None):
+def begin_review(path, *, sheet=None, registry=None, use_llm=True, config=None, workspace=None, resources=None):
     """建立与本次文件及字典摘要绑定的核对状态。模型读取每个表头，不读取数据行。"""
     if type(use_llm) is not bool:
         raise ValueError("use_llm 必须是布尔值")
@@ -155,11 +157,11 @@ def begin_review(path, *, sheet=None, registry=None, use_llm=True, config=None):
                  registry=registry_path, registry_hash=registry_hash, dictionary=definitions.snapshot(),
                  columns=columns, known=known, model={}, answers={}, edits={}, definitions={}, use_llm=use_llm)
     if use_llm:
-        state["model"] = _model_fields(state, config or load_config())
+        state["model"] = _model_fields(state, config or load_config(), workspace, resources)
     return _refresh(state)
 
 
-def revise_review(state, *, answers=None, edits=None, definitions=None, event_kind=None, config=None):
+def revise_review(state, *, answers=None, edits=None, definitions=None, event_kind=None, config=None, workspace=None, resources=None):
     """按列回传用户解释。人工指定的标准键优先，ignore 只能由用户设置。修改后必须再确认。"""
     if state["status"] == "CONFIRMED":
         raise ValueError("已确认的版本不能修改，请开始新一轮核对")
@@ -193,7 +195,7 @@ def revise_review(state, *, answers=None, edits=None, definitions=None, event_ki
     if answers:
         if not state["use_llm"]:
             raise ValueError("本地模式请直接填写 edits")
-        state["model"] = _model_fields(state, config or load_config())
+        state["model"] = _model_fields(state, config or load_config(), workspace, resources)
     return _refresh(state)
 
 

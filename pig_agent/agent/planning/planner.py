@@ -1,6 +1,7 @@
 """将用户明确请求的结果反向展开为有向无环图。这里只检查输入，不执行正式分析。"""
 
 import inspect
+import json
 import re
 from dataclasses import asdict
 from graphlib import TopologicalSorter
@@ -178,6 +179,8 @@ def compile_steps(request, info, implementation, *, weights_file=None):
             unknown = set(bound) - signature.parameters.keys()
             if unknown:
                 raise ValueError(f"{key} 未知参数 {sorted(unknown)}")
+            from pig_agent.domains.breeding.request_contracts import plan_parameters
+            plan_parameters(tool, args).model_validate_json(json.dumps(args, allow_nan=False))
             absent = [
                 k for k, p in signature.parameters.items() if p.default is p.empty and k not in bound
             ]
@@ -310,6 +313,10 @@ def compile_steps(request, info, implementation, *, weights_file=None):
             )
         if need_pca:
             add("pca", "run_pca", request.get("pca", {}), {"source_dir": "qc"}, goal="pca" in request)
+            # Freeze the adaptive rule in the node signature before publishing a draft.
+            if request.get("mode") == "auto" and not {"n_components", "fit_ids", "variant_ids"}.intersection(
+                    steps["pca"]["params"]):
+                steps["pca"]["adaptive"] = "qc_bounded_pca_v1"
 
     for name, spec in models.items():
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name):
@@ -321,10 +328,21 @@ def compile_steps(request, info, implementation, *, weights_file=None):
         if model != "ablup":
             refs["source_dir"] = "qc"
         use_pca = params.pop("use_pca", False)
+        refit_pca = params.pop("refit_pca", False)
+        if type(refit_pca) is not bool or (refit_pca and (not use_pca or params.get("validation_ids")
+                or model == "ablup" or "cohorts" not in steps or not code)):
+            raise ValueError("独立重拟合 PCA 仅适用于有分群的分型重训模型")
         if type(use_pca) is not bool:
             raise TypeError("use_pca 必须为布尔值")
         if use_pca:
             refs["pca"] = "pca"
+        if refit_pca:
+            key = "refit_pca_" + name
+            settings = {k:v for k,v in request.get("pca",{}).items() if k not in ("fit_ids","project_ids")}
+            add(key, "run_pca", settings, {"source_dir":"qc"})
+            steps[key]["refit_trait"] = code
+            steps[key]["needs"] = ["qc", "cohorts"]
+            refs["pca"] = key
         reason = exclusion(info, model, code)
         if not reason and "reference" not in request.get("cohorts", {}).get("groups", {}):
             reason = "请明确 cohorts.groups.reference 参考群"
@@ -333,9 +351,20 @@ def compile_steps(request, info, implementation, *, weights_file=None):
         ):
             reason = "请明确候选群、指数基准群或验证名单"
         add("model_" + name, "fit_model", params, refs, goal=True, reason=reason)
+        if request.get("mode") == "auto" and not reason:
+            node = steps["model_" + name]
+            node["training_gate"] = dict(trait=code, minimum=model_spec(model)["min_training"],
+                                         typed=model not in ("ablup", "ssgblup"))
+            if model == "kaml" and "top" not in (params.get("parameters") or {}):
+                node["adaptive"] = "qc_bounded_kaml_v1"
     if "compare" in request:
         opts = dict(request["compare"])
         labels = opts.pop("runs", [])
+        if len(set(labels)) != len(labels):
+            raise ValueError("同一模型步骤不能重复参加比较")
+        minimum = opts.pop("min_success", None)
+        if minimum is not None and (type(minimum) is not int or not 2 <= minimum <= len(set(labels))):
+            raise ValueError("compare.min_success 必须介于 2 和候选数量之间")
         add(
             "compare",
             "compare_models",
@@ -344,6 +373,10 @@ def compile_steps(request, info, implementation, *, weights_file=None):
             goal=True,
             reason=None if len(set(labels)) >= 2 else "请绑定至少两个验证运行",
         )
+        if minimum is not None:
+            steps["compare"]["min_success"] = minimum
+            if request.get("mode") == "auto":
+                steps["compare"]["input_policy"] = "common_training_v1"
     if "index" in request:
         opts = dict(request["index"])
         bindings = opts.pop("bindings", {})
@@ -390,7 +423,11 @@ def compile_steps(request, info, implementation, *, weights_file=None):
             refs["candidates"] = "cohorts"
         direction = models.get(label, {}).get("higher_is_better") if label else True
         reason = None
-        if direction is not None and opts.get("higher_is_better") not in (None, direction):
+        method = models.get(label, {}).get("model_id") if label else None
+        if label and (opts.get("basis") != "GEBV" or method not in MODELS
+                      or model_spec(method)["estimate_type"] != "GEBV"):
+            reason = "选留依据需要同一模型的 GEBV，不能替换为 EBV 或一般预测值"
+        elif direction is not None and opts.get("higher_is_better") not in (None, direction):
             reason = "选留与上游排序方向冲突，请重新确认"
         elif direction is None and opts.get("higher_is_better") is None:
             reason = "请确认排序方向"
@@ -435,6 +472,7 @@ def compile_steps(request, info, implementation, *, weights_file=None):
         add("replacements", "compute_replacements", request["replacements"], {"core": "core"}, goal=True)
     if len(steps) == 1:
         steps["ingest"]["goal"] = True
+    from pig_agent.domains.breeding.plugins import CAPABILITIES
     configure_checks(steps, request.get("review", {}))
     # 用上游签名递推失效范围。输入变化后不伪造旧报告中的档案 ID。
     graph = TopologicalSorter({k: s["needs"] for k, s in steps.items()})
@@ -442,6 +480,7 @@ def compile_steps(request, info, implementation, *, weights_file=None):
         if key not in steps:
             continue
         node = steps[key]
+        node["capability"] = CAPABILITIES.binding(node["tool_id"])
         missing = [k for k in node["needs"] if k not in steps]
         if missing:
             node["blocked"] = node["blocked"] or f"缺少前置配置 {missing}"

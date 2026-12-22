@@ -1,0 +1,16 @@
+{
+  "source": "docs/execution-verified.json",
+  "expert_reviewed": false,
+  "cases": {
+    "01_growth": {"ingest.animals":60,"qc.samples":60,"qc.variants":128},
+    "02_sows": {"ingest.animals":36,"replacements.total":6},
+    "03_feed": {"ingest.animals":100,"qc.samples":100,"model_feed.train_count":80},
+    "04_quality": {"ingest.animals":48,"qc.samples":47,"qc.variants":95},
+    "05_meat": {"ingest.animals":96,"compare.common_count":24},
+    "06_imputation": {"ingest.animals":32,"qc.samples":32,"qc.variants":48},
+    "07_index": {"ingest.animals":60,"selection.selected_count":6},
+    "08_mating": {"ingest.animals":15,"matching.allocated_litters":9},
+    "09_core": {"ingest.animals":48,"cull.matched_count":7,"cull.total":36,"replacements.total":8},
+    "10_full_chain": {"ingest.animals":104,"compare.common_count":16,"selection.selected_count":12,"matching.allocated_litters":8,"cull.matched_count":8,"replacements.total":7}
+  }
+}

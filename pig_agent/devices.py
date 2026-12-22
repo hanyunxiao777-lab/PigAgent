@@ -3,10 +3,22 @@
 import os
 import tempfile
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from time import sleep
 
 from .config import concurrency_limit, load_config
+
+_ledger = ContextVar("resource_ledger",default=None)
+
+
+@contextmanager
+def resource_scope(ledger):
+    token = _ledger.set(ledger)
+    try:
+        yield
+    finally:
+        _ledger.reset(token)
 
 
 def preference(value=None):
@@ -79,12 +91,53 @@ def gpu_slot(limit=None):
     if limit is None:
         config = load_config(os.environ.get("PIGAGENT_WORKER_CONFIG"))
         limit = concurrency_limit(config, "gpu_slots")
-    while (lock := try_slot("gpu", limit=limit)) is None:
-        sleep(0.1)
+    from threading import Event, Thread
+    from time import monotonic
+    from pig_agent.agent.harness.resources import ResourceUnavailable
+    ledger = _ledger.get()
+    reservation = None
+    deadline = monotonic()+60
+    while True:
+        lock = try_slot("gpu",limit=limit)
+        if lock:
+            try:
+                if ledger:
+                    reservation = ledger.reserve("gpu",1,global_limit=limit,lease=300)
+                break
+            except ResourceUnavailable:
+                lock.release()
+            except Exception:
+                lock.release()
+                raise
+        if monotonic()>=deadline:
+            raise ResourceUnavailable("等待 GPU 名额超时")
+        sleep(.1)
+    stopped, lost = Event(), Event()
+    def renew():
+        while not stopped.wait(30):
+            try:
+                ledger.renew(reservation,300)
+            except (RuntimeError,OSError):
+                lost.set()
+                return
+    heartbeat = Thread(target=renew,daemon=True) if ledger else None
+    if heartbeat:
+        heartbeat.start()
     try:
         yield
+        if lost.is_set():
+            raise ResourceUnavailable("GPU 资源租约失效，结果不可发布")
     finally:
+        stopped.set()
+        if heartbeat:
+            heartbeat.join()
         lock.release()
+        if ledger:
+            try:
+                ledger.settle(reservation)
+            except (RuntimeError,OSError):
+                # The reservation expires without blocking other work indefinitely.
+                pass
 
 
 class AcceleratorUnavailable(RuntimeError):

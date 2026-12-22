@@ -91,3 +91,15 @@ class RedisQueue:
     def members(self, key):
         """按队列顺序读取标识。调用者仍需通过 MySQL 核实状态和取消标志。"""
         return [value.decode("ascii") for value in self.call("zrange", key, 0, -1)]
+
+    def publish_event(self, account, event):
+        """Append to an account-scoped stream. Duplicate delivery is idempotent during retention."""
+        import json
+        self.runs_key(account)
+        self.call("eval", """
+            if redis.call('EXISTS', KEYS[2]) == 1 then return 0 end
+            redis.call('XADD', KEYS[1], 'MAXLEN', '~', 10000, '*', 'event', ARGV[1])
+            redis.call('SET', KEYS[2], '1', 'EX', 86400)
+            return 1
+        """,2,self.prefix+":events:"+account,self.prefix+":event-seen:"+account+":"+event["event_id"],
+                  json.dumps(event,ensure_ascii=False))

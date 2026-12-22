@@ -23,6 +23,7 @@ class UserAgent:
         key = account_key(user_id)
         self._agent = LocalAgent(workspace, config_path=config_path, max_workers=max_workers, _user_key=key)
         self._store = self._agent.store
+        self.policies = self._agent.policies
 
     def upload(self, filename, data):
         """单次接收一份文件的字节，丢弃原始文件名，仅保留类型与随机编号。网站负责请求限额。"""
@@ -69,7 +70,8 @@ class UserAgent:
         """用户同意发送表头后调用。每次重新识别，核对记录仅绑定本次文件、工作表和性状字典。"""
         path = self._file(file_id, {".csv", ".xlsx", ".xls"})
         registry = self._file(registry_id, {".json"}) if registry_id is not None else None
-        state = begin_review(path, sheet=sheet, registry=registry, use_llm=use_llm, config=self._store.config)
+        state = begin_review(path, sheet=sheet, registry=registry, use_llm=use_llm, config=self._store.config,
+                             workspace=self._store.root,resources=self._store.resources if use_llm else None)
         return self._save(state)
 
     def get_review(self, review_id):
@@ -82,7 +84,8 @@ class UserAgent:
         if type(revision) is not int or revision != current["revision"]:
             raise ValueError("请按最新字段表提交修改")
         state = revise_review(current, answers=answers, edits=edits, definitions=definitions,
-                              event_kind=event_kind, config=self._store.config)
+                              event_kind=event_kind, config=self._store.config, workspace=self._store.root,
+                              resources=self._store.resources if answers else None)
         return self._save(state, revision)
 
     def confirm_fields(self, review_id, revision):
@@ -121,7 +124,7 @@ class UserAgent:
         # 同账号同时重建时只接收第一份请求，避免较慢的旧请求覆盖新索引及其外发授权。
         # 查询仍可读取上一个原子发布的版本，不必等本次嵌入计算完成。
         with FileLock(str(self._store.paths.locks / "knowledge-build.lock"), timeout=0):
-            kb = KnowledgeBase(self._store.paths.knowledge, self._store.config)
+            kb = KnowledgeBase(self._store.paths.knowledge, self._store.config,resources=self._store.resources)
             return kb.build(paths, allow_llm=allow_llm)
 
     @property
@@ -141,7 +144,7 @@ class UserAgent:
         task = dict(settings, inputs=ref, mode=mode)
         return requirements(self._agent, task, task.get("goal"), form=True)
 
-    def draft(self, dataset_id, settings, *, version_id=None, mode=None, authorization=None):
+    def draft(self, dataset_id, settings, *, version_id=None, mode=None, authorization=None,reserved_plan_id=None):
         """按用户已归档版本起草结构化任务，只返回方案卡，不允许覆盖服务端输入位置。"""
         from pig_agent.agent.dialogue.react import reply_card
 
@@ -153,13 +156,47 @@ class UserAgent:
             if request.get("mode", mode) != mode:
                 raise ValueError("模式冲突")
             request["mode"] = mode
-        return reply_card(plan=self._agent.draft_plan(request, authorization=authorization))
+        return reply_card(plan=self._agent.draft_plan(request,authorization=authorization,
+                                                     reserved_plan_id=reserved_plan_id))
 
     def confirm_plan(self, plan_id):
         """只启动用户所在库中已登记的方案。重复确认由业务库保证幂等。"""
         from pig_agent.agent.dialogue.react import reply_card
 
         return reply_card(run=self._agent.confirm_plan(plan_id))
+
+    def review_execution(self, run_id):
+        return self._agent.review_execution(run_id)
+
+    def evidence(self, run_id):
+        from .harness.policy import Policy
+        from .harness.professional import recall
+        data = self._agent.evidence(run_id)
+        if Policy(self._agent.store.config).memory:
+            data["preferred_metric"] = next((r["value"] for r in recall(self._agent.store,{})
+                                             if r["key"]=="metric"),None)
+            data["memory_enabled"] = True
+        return data
+
+    def timeline(self, run_id, after=0):
+        return self._agent.store.events(run_id, after=after)
+
+    def observability(self, *, administrator=False):
+        return self._store.resources.summary(administrator=administrator)
+
+    def remember(self, run_id):
+        from .harness.policy import Policy
+        from .harness.professional import learn
+        if not Policy(self._agent.store.config).memory:
+            raise ValueError("记忆功能已关闭")
+        return learn(self._agent,run_id)
+
+    def trial_plan(self, run_id, evidence_id, objective):
+        return self.plan(self._agent.trial_plan(run_id, evidence_id, objective)["plan_id"])
+
+    def strategy(self, run_id, evidence_id, strategy_id):
+        draft = self._agent.propose_strategy(run_id, evidence_id, strategy_id)
+        return self.plan(draft["plan_id"])
 
     def status(self, run_id, *, cancel=False):
         """查询当前用户的任务摘要。停止必须由网站经过授权的显式操作触发。"""
@@ -288,5 +325,5 @@ class UserAgent:
         """检索当前用户已发布的知识库。仅交付命中内容和索引版本，不返回本地模型目录。"""
         from pig_agent.agent.dialogue.rag import KnowledgeBase
 
-        result = KnowledgeBase(self._store.paths.knowledge, self._store.config).search(query)
+        result = KnowledgeBase(self._store.paths.knowledge, self._store.config,resources=self._store.resources).search(query)
         return {k: result[k] for k in ("index_version", "hits")}

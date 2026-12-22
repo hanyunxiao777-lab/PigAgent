@@ -129,7 +129,7 @@ class Catalog:
                 sources[key] = str(copy_group([Path(folder) / group[k] for k in ("ped", "map_file")]))
         return frozen, files, sources
 
-    def publish(self, data, info, inputs, *, dataset_id=None, reuse=False, expected=None, receipt=None, source_ids=None, sample=None):
+    def publish(self, data, info, inputs, *, dataset_id=None, reuse=False, expected=None, receipt=None, source_ids=None, sample=None, correction=None):
         """归档一次导入。耗时的原件复制在业务库写事务外完成，版本号与发布记录一起提交。"""
         if "dataset_id" in inputs:
             return self.metadata(**inputs)
@@ -187,6 +187,8 @@ class Catalog:
                     # 示例参数与该版原件一起冻结。补件不会自动套用旧示例的人群或选择规则。
                     if sample is not None:
                         meta["sample"] = sample
+                    if correction is not None:
+                        meta["correction"] = correction
                     write_json(temp / "metadata.json", meta)
                     checksum = sha256(temp / "metadata.json")
                     target = versions / version_id

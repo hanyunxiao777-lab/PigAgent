@@ -3,6 +3,7 @@
 import numpy as np
 
 from ._common import digest, number, tool
+from pig_agent.domains.breeding.semantics import METRICS, comparison_scope, ratio
 
 
 @tool
@@ -12,7 +13,7 @@ def compare_models(evaluations, targets, *, target_name, unit, metrics=("correla
         len(evaluations) < 2
         or not target_name
         or not metrics
-        or set(metrics) - {"mae", "rmse", "correlation"}
+        or set(metrics) - METRICS.keys()
     ):
         raise ValueError("至少两个评估结果、具名验证目标和有效指标")
     first = evaluations[0]
@@ -22,25 +23,12 @@ def compare_models(evaluations, targets, *, target_name, unit, metrics=("correla
     truth = {a: number(targets[a]) for a in sorted(validation) if targets.get(a) is not None}
     common = set(truth)
     scores = {}
+    scope = comparison_scope(first)
     for run in evaluations:
         if (
             run["status"] != "SUCCEEDED"
             or run["tool_id"] != "fit_model"
-            or any(
-                run[k] != first[k]
-                for k in (
-                    "trait_code",
-                    "estimate_type",
-                    "unit",
-                    "protocol",
-                    "preview",
-                    "dataset_snapshot_id",
-                    "validation_split_id",
-                )
-            )
-            or run["history"]["cohort_parameters"] != first["history"]["cohort_parameters"]
-            or set(run["train_ids"]) != set(first["train_ids"])
-            or set(run["validation_ids"]) != validation
+            or comparison_scope(run) != scope
             or validation.intersection(run["train_ids"])
         ):
             raise ValueError("模型训练清单、划分、结果语义或性状口径不一致")
@@ -50,7 +38,7 @@ def compare_models(evaluations, targets, *, target_name, unit, metrics=("correla
         usable = {a for a in truth if run["estimates"].get(a) is not None}
         common &= usable
         scores[key] = dict(
-            model_id=run["model_id"], covered=len(usable), coverage=len(usable) / len(validation)
+            model_id=run["model_id"], covered=len(usable), coverage=ratio(len(usable), len(validation))
         )
     shared = sorted(common)
     for run in evaluations:

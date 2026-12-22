@@ -22,24 +22,30 @@ class LLMClient:
     使用 with 或 close 释放连接资源。
     """
 
-    def __init__(self, config: ConfigParser, *, max_retries: int = 2) -> None:
-        """读取 [llm] 的模型、地址和超时设置，解析凭据并初始化 SDK。
+    def __init__(self, config: ConfigParser, *, max_retries: int = 2, section: str = "llm") -> None:
+        """从指定配置节读取模型、地址和超时设置，解析凭据并初始化 SDK。
 
-        按 LLM_API_KEY、PIGAGENT_LLM_KEY 和 INI 的顺序读取密钥。凭据缺失或仅含空白时抛出 ValueError，
+        只有主模型使用 LLM_API_KEY，其他配置节独立读取凭据。凭据缺失或仅含空白时抛出 ValueError，
         避免在发送聊天请求后才发现配置缺失。创建实例本身不会提交消息。
         """
-        base_url = setting(config, "llm", "base_url").strip()
+        base_url = setting(config, section, "base_url").strip()
         # 环境变量优先，密钥仅交给 SDK，不写入模型消息或日志。
-        api_key = os.getenv("LLM_API_KEY", "").strip() or setting(config, "llm", "key", "").strip()
+        primary = os.getenv("LLM_API_KEY", "").strip() if section == "llm" else ""
+        api_key = primary or setting(config, section, "key", "").strip()
         if not api_key:
-            raise ValueError("请在 config.ini 的 [llm] 填写 key，或设置 LLM_API_KEY 后再使用自然语言对话")
-        self.model = setting(config, "llm", "model").strip()
+            if section == "llm":
+                raise ValueError("请在 config.ini 的 [llm] 填写 key，或设置 LLM_API_KEY 后再使用自然语言对话")
+            raise ValueError(f"缺少 [{section}] 的模型凭据")
+        self.model = setting(config, section, "model").strip()
+        self.thinking = setting(config, section, "thinking", "").strip()
+        if self.thinking not in ("", "enabled", "disabled"):
+            raise ValueError("thinking 只能为 enabled、disabled 或空")
         self._client = OpenAI(
             # 会话自行管理共享重试预算，其余客户端保留原有两次 SDK 重试。
             max_retries=max_retries,
             api_key=api_key,
             base_url=base_url,
-            timeout=float(setting(config, "llm", "timeout", "60")),
+            timeout=float(setting(config, section, "timeout", "60")),
         )
 
     def chat(
@@ -57,6 +63,7 @@ class LLMClient:
         # 只发送标准对话参数，兼容不同服务端的工具调用接口。
         return self._client.chat.completions.create(
             model=self.model,
+            extra_body={"thinking": {"type": self.thinking}} if self.thinking else None,
             messages=messages,
             # 缺省的可选参数由 SDK 省略，使用服务端默认配置。
             tools=tools or omit,

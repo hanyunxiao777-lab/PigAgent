@@ -135,7 +135,11 @@ def planning_context(session, text):
     elif previous:
         state = session.task_state
         first = number - len(previous)
-        sources = {i: raw for i, raw in enumerate(previous, first) if i > state.cursor}
+        # 纯问答和偏好命令不进入规划窗口。使用真实轮号，避免跳过轮次后重复消费旧目标。
+        numbers = list(session.history_numbers)[-len(previous):]
+        if len(numbers) != len(previous):
+            numbers = range(first, number)
+        sources = {i: raw for i, raw in zip(numbers, previous) if i > state.cursor}
         # 清空之后的消息单独起算。即使本轮不请求模型，也不允许旧范围重新进入后续提取。
         reset = max((i for i, raw in sources.items() if _RESET.search(raw)), default=0)
         if reset:

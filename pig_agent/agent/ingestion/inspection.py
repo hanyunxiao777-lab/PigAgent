@@ -63,7 +63,9 @@ def inspect(inputs):
         if "registry" in inputs:
             inputs["registry"] = source(inputs["registry"])
             registry = TraitRegistry.load(inputs["registry"])
-        dataset = get_tool("ingest")(tables, genotypes=genotypes, registry=registry)
+        from pig_agent.agent.tool_gateway import bind_calculation
+        bound = bind_calculation("ingest",dict(tables=tables,genotypes=genotypes,registry=registry),stage="archive")
+        dataset = get_tool("ingest")(*bound.args,**bound.kwargs)
         if len(dataset["tables"]) != len(tables):
             missing.append("部分表格未成功读取，请核对预检问题与字段映射")
         if len(dataset["genotype_sets"]) != len(genotypes):
@@ -86,8 +88,11 @@ def inspect(inputs):
     from pig_agent.agent.workflow.eligibility import pedigree_coverage
 
     sid = snapshot_id(dataset)
+    from pig_agent.domains.breeding.semantics import describe
+    semantics = describe(dataset, sid)
     info = dict(
-        dataset_snapshot_id=sid,
+        dataset_snapshot_id=sid, semantics=semantics,
+        valid_heads={code: entry["valid_heads"] for code, entry in semantics["traits"].items()},
         quality=assess(dataset, sid),
         pedigree=pedigree_coverage(dataset),
         summary=dataset["summary"],

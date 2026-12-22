@@ -10,7 +10,7 @@ from filelock import FileLock
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES_ROOT = PROJECT_ROOT / "examples"
-DEFAULT_CONFIG = PROJECT_ROOT / "config.ini"
+DEFAULT_CONFIG = PROJECT_ROOT / "config.example.ini"
 HOME = Path(os.getenv("PIGAGENT_HOME") or Path.home() / ".pigagent").expanduser().resolve()
 LOCAL_CONFIG = HOME / "config.ini"
 DEFAULT_WORKSPACE = Path(os.getenv("PIGAGENT_WORKSPACE") or HOME / "data").expanduser().resolve()

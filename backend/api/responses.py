@@ -10,6 +10,7 @@ class Identity(s.Serializer):
     display_name = s.CharField(allow_blank=True)
     email = s.CharField(allow_blank=True)
     is_staff = s.BooleanField()
+    is_superuser = s.BooleanField()
 
 
 class SignedIn(s.Serializer):
@@ -117,6 +118,14 @@ class Turn(s.Serializer):
     seq = s.IntegerField()
     text = s.CharField()
     reply = Reply()
+
+
+class Progress(s.Serializer):
+    phase = s.CharField()
+    active = s.ListField(child=s.CharField())
+    done = s.ListField(child=s.CharField())
+    revision = s.IntegerField()
+    replans = s.IntegerField()
 
 
 class History(s.Serializer):

@@ -5,17 +5,71 @@ import { api, subscribe, labels, modes, goals, steps, active, objectText, downlo
 import PcaPlot from '../components/PcaPlot.vue'
 import { examplePlot, sampleTitle } from '../data'
 import Details from '../components/Details.vue'
+import PolicyCenter from '../components/PolicyCenter.vue'
+import { watch } from 'vue'
 
 const props=defineProps({ demo:Boolean, target:Object, datasets:Array, catalog:Array })
 const emit=defineEmits(['error','login','discuss','import'])
 const tab=ref('runs'), view=ref('list'), rows=ref([]), card=ref(null), busy=ref(false), more=ref(false)
 const dataset=ref(null), mode=ref('recommended'), goal=ref('pca'), grant=ref(false), settings=ref('{}')
+const policy=ref(null)
+function selectPolicy(value){policy.value=value;preflight.value=null;grant.value=false}
+watch([dataset, mode, goal, view],()=>selectPolicy(null))
 const patch=ref('{}'), newer=ref(''), report=ref(null), node=ref(''), offline=ref(false)
 const preset=ref(null), preflight=ref(null)
 const hasSupplement=computed(()=>props.datasets.some(d=>d.dataset_id===card.value?.dataset_id &&
   d.version_id===card.value?.version_id && ['02_sows','10_full_chain','partial'].includes(d.sample_id)))
 const demoJob={run_id:'示例 · PCA 预览',dataset_id:'生长测定',version_id:'V001',status:'SUCCEEDED'}
 const running=computed(()=>active.includes(card.value?.status))
+const reviewed=ref(null)
+const center=ref(null)
+/** @type {import('vue').Ref<{runId:string,items:import('../protocol').RunEvent[],after:number}|null>} */
+const timeline=ref(null)
+async function loadTimeline(){
+  const id=card.value.run_id
+  const previous=timeline.value?.runId===id ? timeline.value : {runId:id,items:[],after:0}
+  const page=await api('runs/'+id+'/timeline/?after='+previous.after)
+  if(card.value?.run_id===id){
+    timeline.value={runId:id,items:[...previous.items,...page.items],after:page.next_after}
+  }
+}
+const objective=ref('correlation'), remembered=ref('')
+const metricNames={correlation:'相关系数',mae:'MAE',rmse:'RMSE'}
+const metricText=n=>n==null?'不可用':Number(n).toPrecision(5)
+async function startTrials(){
+  const draft=await api('runs/'+center.value.run_id+'/trials/','POST',{
+    evidence_id:center.value.id,objective:objective.value
+  })
+  await openPlan(draft.plan_id)
+}
+async function rememberCase(){
+  const id=center.value.run_id
+  const row=await api('runs/'+id+'/remember/','POST',{})
+  if(center.value?.run_id===id) remembered.value=row.id
+}
+const lineageLabels={direct:'本次直接验证',refit:'同方案扩群重训',same_protocol:'同方案 · 训练群未变',unvalidated:'未匹配验证证据'}
+async function loadEvidence(){
+  const id=card.value.run_id
+  const result=await api('runs/'+id+'/evidence/')
+  if(card.value?.run_id===id){
+    center.value=result
+    objective.value=result.preferred_metric || result.trial?.objective || 'correlation'
+  }
+}
+async function useStrategy(item){
+  const data=await api('runs/'+center.value.run_id+'/strategy/','POST',{
+    evidence_id:center.value.id,strategy_id:item.id
+  })
+  await openPlan(data.plan_id)
+}
+const decision=computed(()=>reviewed.value?.run_id===card.value?.run_id && reviewed.value
+  ? reviewed.value : card.value?.facts?.execution_report)
+const levels={ok:'通过',warning:'警告',partial:'部分可用',blocked:'受阻'}
+async function reviewExecution(){
+  const id=card.value.run_id
+  const data=await api('runs/'+id+'/review/','POST',{})
+  if(card.value?.run_id===id) reviewed.value=data
+}
 const newerVersions=computed(()=>props.datasets.filter(d=>d.dataset_id===card.value?.dataset_id && Number(d.version_id.slice(1))>Number(card.value.version_id.slice(1))))
 let stream=null, retry, disposed=false
 /** 多芯片转换步骤带有组号，保留编号以便与报告对应。 */
@@ -79,6 +133,9 @@ async function openRun(id) {
   disconnect()
   if(disposed) return
   card.value=latest;view.value='run'
+  center.value=null
+  timeline.value=null
+  remembered.value=''
   patch.value='{}';newer.value='';report.value=null
   watchRun(id)
 }
@@ -118,6 +175,7 @@ async function fillSupplement() {
 async function draft(checkOnly=false) {
   const {dataset_id,version_id}=dataset.value
   const options={preview:true,...objectText(settings.value)}
+  if(policy.value) options.policy=policy.value
   if(mode.value!=='manual') options.goal=goal.value
   const body={dataset_id,version_id,mode:mode.value,settings:options}
   if(checkOnly){
@@ -216,10 +274,15 @@ onUnmounted(()=>{disposed=true;disconnect()})
       <label>档案及版本<select v-model="dataset" @change="changeDataset"><option v-for="d in datasets" :value="d">{{d.dataset_id}} · {{d.version_id}}</option></select></label>
       <label>分析模式<select v-model="mode"><option v-for="(v,k) in modes" :value="k">{{v}}</option></select></label>
       <label v-if="mode!=='manual'">目标<select v-model="goal"><option v-for="g in catalog" :value="g">{{goals[g]||g}}</option></select></label>
+      <PolicyCenter v-if="dataset && mode!=='auto' && !demo" :key="[dataset.dataset_id,mode,goal].join(':')"
+        :dataset="dataset.dataset_id" :goal="mode==='manual'?'manual':goal" @select="selectPolicy"/>
+      <p v-if="policy" class="notice">已选策略 {{policy.id}} v{{policy.version}}
+        <button type="button" class="text" @click="selectPolicy(null)">移除</button></p>
       <label>步骤参数（JSON）<textarea class="codebox" v-model="settings"></textarea></label>
       <button v-if="!preset" type="button" class="text" @click="settings=JSON.stringify({preview:true,cohorts:{},qc:{population:'all'},pca:{n_components:2}},null,2);goal='pca';grant=false;preflight=null">填入质控 + PCA 示例</button>
       <button type="button" class="soft" :disabled="busy" @click="act(()=>draft(true))">检查工作流与缺件</button>
       <section class="stack" v-if="preflight?.workflows">
+        <Details v-if="preflight.business_policy" :value="preflight.business_policy" caption="查看策略与生效阈值"/>
         <div class="row wrap"><span class="pill" v-for="flow in preflight.workflows" :key="flow.id">{{flow.title}} · {{flow.steps.length}} 步</span></div>
         <p v-for="issue in preflight.blockers" :key="issue.step" class="notice">{{stepName(issue.step)}} · {{issue.message}}</p>
         <p v-for="(fields,k) in preflight.pending_rules" :key="k">{{stepName(k)}} 待确认 {{fields.join('、')}}</p>
@@ -239,8 +302,14 @@ onUnmounted(()=>{disposed=true;disconnect()})
           <button class="text" @click="emit('discuss',card.plan_id)">新建关联对话<ArrowUpRight/></button>
         </div>
         <p>{{card.dataset_id}} / {{card.version_id}} · {{card.facts.preview?'预览':'正式分析申请'}}</p>
+        <p v-if="view==='run' && card.facts.business_policy">执行策略 {{card.facts.business_policy.id}} v{{card.facts.business_policy.version}}</p>
         <div class="row wrap"><span v-for="flow in card.facts.workflows" :key="flow.id" class="pill">{{flow.title}} · {{flow.steps.length}} 步</span></div>
         <template v-if="view==='plan'">
+          <div v-if="card.facts.business_policy" class="notice">
+            {{card.facts.business_policy.scope.farm}} / {{card.facts.business_policy.scope.line}}
+            · {{card.facts.business_policy.id}} v{{card.facts.business_policy.version}}
+            <pre>{{JSON.stringify(card.facts.business_policy.effective,null,2)}}</pre>
+          </div>
           <p>需要计算 {{card.facts.compute?.length}} 项　可复用 {{card.facts.reuse?.length}} 项</p>
           <div class="row wrap"><span class="pill" v-for="s in card.facts.compute">{{stepName(s)}}</span></div>
           <p class="notice" v-if="card.facts.blocked?.length">受阻步骤 · {{card.facts.blocked.join('、')}}</p>
@@ -260,6 +329,97 @@ onUnmounted(()=>{disposed=true;disconnect()})
             <p>{{d.message}}</p>
             <small v-if="d.evidence?.gap">目标 {{d.evidence.target}}，实际 {{d.evidence.actual}}，缺额 {{d.evidence.gap}} {{d.evidence.unit}}</small>
           </div>
+          <section v-if="decision && !running" class="result-box">
+            <h3>{{decision.preview?'预览演练':'运行结果'}} · 决策报告</h3>
+            <button class="soft" :disabled="busy" @click="act(loadTimeline)">读取运行审计事件</button>
+            <details v-if="timeline?.runId===card.run_id">
+              <summary>运行事件 · {{timeline.items.length}} 条</summary>
+              <div v-for="item in timeline.items" :key="item.event_id">
+                <small>{{new Date(item.occurred_at*1000).toLocaleString()}} · {{item.sequence}}</small>
+                {{labels[item.status] || item.status}}
+              </div>
+            </details>
+            <Details v-if="decision.governance" :value="decision.governance" caption="计算预算、执行次数及超限记录"/>
+            <p>需复核 {{decision.review_steps.length}} 项 · 已复用 {{Object.values(decision.steps).filter(s=>s.reused).length}} 项</p>
+            <div class="row wrap">
+              <button class="soft" :disabled="busy" @click="act(reviewExecution)">用模型复核摘要</button>
+              <button class="soft" :disabled="busy" @click="act(loadEvidence)">核验证据与调整方案</button>
+              <button class="soft" @click="download(card.run_id+'-review',decision)"><Download/>下载报告</button>
+            </div>
+            <template v-if="center?.run_id===card.run_id">
+              <h4>证据中心 · {{center.dataset}} / {{center.version}}</h4>
+              <div v-if="center.memory_enabled && card.status==='SUCCEEDED'" class="row wrap">
+                <button class="soft" :disabled="busy || !!remembered" @click="act(rememberCase)">保存为{{center.preview?'预览':'正式'}}案例</button>
+                <small v-if="remembered">已保存，可在会话中用 /memory list 查看</small>
+              </div>
+              <template v-if="center.trial?.rows">
+                <h4>模型择优 · {{metricNames[center.trial.objective]}}</h4>
+                <p>验证目标 · {{center.trial.target}}</p>
+                <p>共同验证集 {{center.trial.common}} 头 · {{center.trial.winner?'推荐 '+stepName(center.trial.winner):'暂无唯一推荐'}}</p>
+                <p v-for="warning in center.trial.warnings" :key="warning">{{warning}}</p>
+                <div v-for="row in center.trial.rows" :key="row.step" class="notice">
+                  <b>{{row.model}} · {{stepName(row.step)}} {{row.eligible?'':'· 未达标'}}</b>
+                  <p>相关系数 {{metricText(row.metrics.correlation)}} · MAE {{metricText(row.metrics.mae)}} · RMSE {{metricText(row.metrics.rmse)}} {{center.trial.unit}}</p>
+                  <small>覆盖率 {{(row.metrics.coverage*100).toFixed(1)}}% · {{row.compute_ms==null?'复用或未计时':row.compute_ms+' ms'}}</small>
+                  <p v-if="row.sensitivity">删除部分验证观测后的相关范围 {{row.sensitivity.map(metricText).join(' 至 ')}}</p>
+                  <Details :value="row.parameters" caption="候选参数"/>
+                </div>
+              </template>
+                <div v-if="center.trial?.additional?.length">
+                  <p v-if="center.trial.holdout">仅限演练。将留出 {{center.trial.holdout}} 头，以表型相对训练群均值的偏差为目标，不能替代家系或时间外验证。</p>
+                  <p>共用同一验证集，追加 {{center.trial.additional.length}} 个候选。确认后按可用并发名额运行。</p>
+                  <label>主指标<select v-model="objective"><option v-for="(label,key) in metricNames" :key="key" :value="key">{{label}}</option></select></label>
+                  <button class="soft" :disabled="busy || !!newer || patch.trim()!=='{}'" @click="act(startTrials)">生成并行试算草案</button>
+                </div>
+              <p>方案第 {{center.revision}} 版 · {{center.confirmation==='authorized'?'已预授权':'已确认'}}</p>
+              <small v-if="center.parent">上次运行 {{center.parent}}</small>
+              <button v-if="center.parent" class="soft" :disabled="busy" @click="act(()=>openRun(center.parent))">查看上次运行</button>
+              <p v-if="center.strategy">采用方案 · {{center.strategy.title}}</p>
+              <details v-for="(m,k) in center.lineage" :key="k">
+                <summary>{{m.trait}} · {{m.model}} · {{lineageLabels[m.status]}}</summary>
+                <p>{{stepName(k)}} · 训练 {{m.training}} 头 · {{m.pca?'使用 PCA':'未使用 PCA'}}</p>
+                <p v-for="link in m.links" :key="link.step">验证来源 {{link.step}} · 新增 {{link.added}} 头。原验证成绩不代表重训模型的直接表现。</p>
+                <Details :value="m" caption="模型运行与验证依据"/>
+              </details>
+              <div v-for="item in center.strategies" :key="item.id" class="notice">
+                <strong>{{item.title}}</strong>
+                <p>{{item.reason}}</p><p>{{item.risk}}</p>
+                <p>涉及 {{item.affected.map(stepName).join('、')}}</p>
+                <Details :value="item.patch" caption="查看建议参数"/>
+                <button v-if="Object.keys(item.patch).length" class="soft"
+                  :disabled="busy || !!newer || patch.trim()!=='{}'" @click="act(()=>useStrategy(item))">生成待确认草案</button>
+              </div>
+              <Details :value="center.nodes" caption="逐步查看参数摘要、依赖与产物"/>
+              <button class="soft" @click="download(card.run_id+'-evidence',center)">下载证据清单</button>
+            </template>
+            <template v-if="decision.interpretation">
+              <p>{{decision.interpretation.summary}}</p>
+              <small>{{decision.interpretation.source==='verified_metrics'?'指标汇总':'模型解读'}} · {{decision.interpretation.evidence.map(stepName).join('、')}}</small>
+            </template>
+            <p v-else-if="decision.trace">模型解读未通过校验，请以步骤报告为准。</p>
+            <div v-for="(event,i) in decision.consistency_events" :key="i" class="notice">
+              <strong>{{stepName(event.step)}} · {{event.action==='recompute'?'已触发重算':'复核仍有矛盾，已阻断'}}</strong>
+              <p>{{event.code}} · {{event.message}}</p>
+              <p>上游 {{Object.keys(event.sources).map(stepName).join('、')}} · 影响 {{event.affected.map(stepName).join('、')}}</p>
+              <Details :value="event" caption="查看溯源摘要"/>
+            </div>
+            <div v-if="decision.amendment?.roots.length" class="notice">
+              <p>建议复核 {{decision.amendment.roots.map(stepName).join('、')}}</p>
+              <p>可能影响 {{decision.amendment.affected.map(stepName).join('、')}}</p>
+              <div v-for="(fields,k) in decision.amendment.missing" :key="k">{{stepName(k)}} 待补 {{fields.join('、')}}</div>
+              <button v-if="decision.amendment.patch.replacements && !newer" class="soft"
+                :disabled="busy || patch.trim()!=='{}'" @click="patch=JSON.stringify(decision.amendment.patch,null,2)">
+                将示例补件填入下方修订草案
+              </button>
+            </div>
+            <details v-for="(item,key) in decision.steps" :key="key">
+              <summary>{{stepName(key)}} · {{levels[item.verdict]}} {{item.reused?'· 复用':''}}</summary>
+              <p>{{item.note}}</p>
+              <p v-if="item.conclusion">{{item.conclusion}}</p>
+              <Details :value="item.metrics" caption="查看核验指标"/>
+            </details>
+            <small v-for="ref in decision.references" :key="ref.source+ref.section">{{ref.source}} · {{ref.section}} </small>
+          </section>
           <div v-for="(s,k) in card.facts.steps" :key="k" class="step">
             <div class="row wrap"><b>{{stepName(k)}}</b><span class="pill">{{labels[s.status]||s.status}}</span>
               <span class="spacer"></span>

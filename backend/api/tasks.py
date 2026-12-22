@@ -18,6 +18,35 @@ from . import responses as out
 from .common import AccountView, Empty, StrictSerializer, endpoint
 
 
+class PolicyChange(StrictSerializer):
+    expected_version = serializers.IntegerField(min_value=0)
+    action = serializers.ChoiceField(choices=["publish", "disable", "restore"])
+    reason = serializers.CharField(max_length=500)
+    scope = serializers.DictField(required=False)
+    review = serializers.DictField(required=False)
+    source = serializers.IntegerField(min_value=1, required=False)
+
+
+class Policies(AccountView):
+    @endpoint()
+    def get(self, request):
+        """当前账号的最新策略和可用规则定义。"""
+        from pig_agent.domains.breeding.decision_rules import ENGINE
+        return dict(items=self.agent.policies.list(), rules=[vars(r) for r in ENGINE.definitions.values()])
+
+
+class Policy(AccountView):
+    @endpoint()
+    def get(self, request, policy_id):
+        """按时间倒序查看策略修订与变更依据。"""
+        return dict(items=self.agent.policies.list(policy_id))
+
+    @endpoint(PolicyChange, status=201)
+    def post(self, request, data, policy_id):
+        """发布、停用或恢复指定版本，始终追加历史。"""
+        return self.agent.policies.update(policy_id, **data)
+
+
 class DraftBody(StrictSerializer):
     """仅按档案号绑定输入。settings 由现有分析工具白名单和参数签名继续校验。"""
 
@@ -44,6 +73,46 @@ class CheckPlan(AccountView):
     def post(self, request, data):
         """试编译与正式建单使用同一规划器，最终提交仍重新校验。"""
         return self.agent.check_plan(**data)
+
+
+class Evidence(AccountView):
+    @endpoint()
+    def get(self, request, run_id):
+        return self.agent.evidence(run_id)
+
+
+class Remember(AccountView):
+    throttle_scope = "run"
+
+    @endpoint(Empty, status=201)
+    def post(self, request, run_id, data):
+        return self.agent.remember(run_id)
+
+
+class TrialBody(StrictSerializer):
+    evidence_id = serializers.RegexField(r"^[a-f0-9]{64}$")
+    objective = serializers.ChoiceField(choices=["correlation","mae","rmse"])
+
+
+class Trials(AccountView):
+    throttle_scope = "run"
+
+    @endpoint(TrialBody, status=201, response=out.Reply)
+    def post(self, request, run_id, data):
+        return self.agent.trial_plan(run_id, **data)
+
+
+class StrategyBody(StrictSerializer):
+    evidence_id = serializers.RegexField(r"^[a-f0-9]{64}$")
+    strategy_id = serializers.RegexField(r"^[a-f0-9]{64}$")
+
+
+class Strategy(AccountView):
+    throttle_scope = "run"
+
+    @endpoint(StrategyBody, status=201, response=out.Reply)
+    def post(self, request, run_id, data):
+        return self.agent.strategy(run_id, **data)
 
 
 class Amendment(StrictSerializer):
@@ -100,6 +169,14 @@ class Runs(AccountView):
     def get(self, request):
         """按运行号降序分页。"""
         return {"items": self.agent.runs(**page(request))}
+
+
+class ReviewExecution(AccountView):
+    throttle_scope = "model"
+
+    @endpoint(Empty)
+    def post(self, request, run_id, data):
+        return self.agent.review_execution(run_id)
 
 
 class Run(AccountView):
@@ -208,6 +285,16 @@ async def poll_async(agent, run_id, first):
             break
         await asyncio.sleep(0.5)
         card = await sync_to_async(agent.status, thread_sensitive=False)(run_id)
+
+
+class Timeline(AccountView):
+    @endpoint()
+    def get(self, request, run_id):
+        value = request.query_params.get("after", "0")
+        if not value.isascii() or not value.isdecimal() or len(value) > 18:
+            raise ValueError("无效的事件游标")
+        items = self.agent.timeline(run_id, int(value))
+        return {"items": items, "next_after": items[-1]["sequence"] if items else int(value)}
 
 
 class EventRenderer(JSONRenderer):

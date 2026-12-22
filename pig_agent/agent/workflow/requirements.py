@@ -9,7 +9,7 @@ from .registry import GOALS, describe
 from .eligibility import candidates
 
 
-def requirements(agent, request, goal, *, form=False):
+def requirements(agent, request, goal, *, form=False, inspected=None):
     """基于当前绑定档案做只读试编译。返回缺件类型和字段名，不回传名单、路径或业务值。"""
     if not request or (goal not in GOALS and not (form and request.get("mode") == "manual" and goal is None)):
         raise ValueError("请绑定档案并指定有效目标")
@@ -18,8 +18,10 @@ def requirements(agent, request, goal, *, form=False):
     task = deepcopy(request) if current else {"inputs": deepcopy(request["inputs"])}
     if not form:
         task.update(goal=goal, mode="recommended", preview=request.get("preview", True))
-    dataset, info = agent.catalog.read(task["inputs"])
+    dataset, info = inspected if inspected is not None else agent.catalog.read(task["inputs"])
     expand(task, dataset)
+    from pig_agent.agent.planning.policies import prepare
+    task, policy = prepare(agent.store, task)
     nodes = compile_steps(task, info, "inspection", weights_file=agent.store.paths.weights_file)
     blockers = [issue_card(key, node["blocked"]) for key, node in nodes.items() if node["blocked"]]
     # 无测定标签时 expand 不会虚构性状模型，需要提醒用户补交数据。
@@ -30,4 +32,8 @@ def requirements(agent, request, goal, *, form=False):
     if form and (goal in ("evaluation", "genomic_selection") or "models" in task):
         result["models"] = {code: [m["model_id"] for m in candidates(info, code)["available"]]
                             for code in info["summary"]["traits"]}
+    if form:
+        if policy:
+            result["business_policy"] = policy
+        result["decision_rules"] = {k: v["decision_rules"] for k, v in nodes.items() if v.get("decision_rules")}
     return result

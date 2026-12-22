@@ -63,7 +63,26 @@ def stop_children(active):
     active.clear()
 
 
-def claim_worker(store):
+class WorkerLease:
+    def __init__(self, locks,ledger,reservation,lease):
+        self.locks,self.ledger,self.reservation,self.lease = locks,ledger,reservation,lease
+
+    def renew(self):
+        if self.ledger:
+            self.ledger.renew(self.reservation,self.lease)
+
+    def close(self):
+        try:
+            if self.ledger:
+                self.ledger.settle(self.reservation)
+        except (RuntimeError,OSError):
+            # The reservation remains active until its lease expires.
+            pass
+        finally:
+            self.locks.close()
+
+
+def claim_worker(store, lease=60):
     """一次尝试领取账号和全局名额。任一不足即释放已取得的锁，避免持锁等待。"""
     with ExitStack() as held:
         # 网站同一账号的多个运行共用上限。没有网站身份的命令行运行仍受全局名额限制。
@@ -76,5 +95,14 @@ def claim_worker(store):
         if shared is None:
             return None
         held.callback(shared.release)
+        ledger = getattr(store,"resources",None)
+        reservation = None
+        if ledger:
+            from pig_agent.agent.harness.resources import ResourceUnavailable
+            try:
+                reservation = ledger.reserve("worker",1,account_limit=store.user_slots,
+                                             global_limit=store.worker_slots,lease=lease)
+            except ResourceUnavailable:
+                return None
         # 将两把锁的释放责任转交给现有的完成、停止和异常清理路径。
-        return held.pop_all()
+        return WorkerLease(held.pop_all(),ledger,reservation,lease)

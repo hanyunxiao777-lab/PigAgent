@@ -49,7 +49,7 @@ class ChangePassword(StrictSerializer):
 def profile(user):
     """过滤密码摘要、内部主体标识和权限表，只返回本人可查看的基本资料。"""
     return {"username": user.username, "email": user.email,
-            "display_name": user.display_name, "is_staff": user.is_staff}
+            "display_name": user.display_name, "is_staff": user.is_staff, "is_superuser": user.is_superuser}
 
 
 def check_strength(password, user):

@@ -1,14 +1,16 @@
 <script setup>
+import AgentTrace from '../components/AgentTrace.vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { Plus, Database, BookOpen, ListChecks, Menu, PanelLeftClose, CircleHelp, ChevronDown,
   Search, X, ArrowUp, ArrowUpRight, Paperclip, Sparkles, SlidersHorizontal, Dna, ChartScatter,
-  Sprout, ScanLine, HeartPulse, RefreshCw, MessageSquare, LogIn, Ellipsis, LoaderCircle, CircleStop } from '@lucide/vue'
+  Sprout, ScanLine, HeartPulse, RefreshCw, MessageSquare, LogIn, Ellipsis, LoaderCircle, CircleStop, Activity } from '@lucide/vue'
 import { api, active, goals, labels, modes, objectText } from '../api'
 import { samples, exampleChats, exampleReply } from '../data'
 import Modal from '../components/Modal.vue'
 import Archive from './Archive.vue'
 import Jobs from './Jobs.vue'
 import Knowledge from './Knowledge.vue'
+import Observability from './Observability.vue'
 
 const props = defineProps({ user:Object, online:Boolean })
 const emit = defineEmits(['account'])
@@ -16,7 +18,8 @@ const demo = !props.user
 const nav = [
   { name:'archive',text:'数据档案',icon:Database },
   { name:'jobs',text:'分析任务',icon:ListChecks },
-  { name:'knowledge',text:'知识库',icon:BookOpen }
+  { name:'knowledge',text:'知识库',icon:BookOpen },
+  { name:'observability',text:'运行监控',icon:Activity }
 ]
 const page = ref('chat'), mobile = ref(false), collapsed = ref(false), panel = ref('')
 const notice = ref(''), chats = ref(demo ? exampleChats() : []), query = ref(''), searching = ref(false)
@@ -42,6 +45,11 @@ const turns = computed(() => threads[id.value] || [])
 const title = computed(() => page.value === 'chat' ? current.value?.title || '新对话' : nav.find(n=>n.name===page.value)?.text)
 const bound = computed(() => datasets.value.find(d=>key(d)===selected.value))
 const writing = computed(() => !!sending[id.value])
+const progress = reactive({})
+const roleNames = {knowledge:'育种问答', quality:'质控', genomics:'基因分析', modeling:'模型筛选', breeding:'评估选配'}
+const phases = {planning:'正在拆解需求', running:'执行专业检查', replan:'正在调整计划', aggregate:'正在汇总复核结果'}
+const polls = new Set()
+onUnmounted(()=>{ for(const timer of polls) clearInterval(timer); polls.clear() })
 const text = computed({get:()=>drafts[id.value] || '',set:v=>{ drafts[id.value]=v }})
 const available = computed(() => chats.value.filter(c=>c.title.toLowerCase().includes(query.value.trim().toLowerCase())))
 const display = computed(() => props.user?.display_name || props.user?.username || '演示访客')
@@ -176,6 +184,17 @@ async function send() {
     const cid=chat.id
     payload.revision=chat.revision
     sending[cid]=message
+    let polling=false
+    const timer=setInterval(async()=>{
+      if (demo || polling || message.startsWith('/')) return
+      polling=true
+      try {
+        const state=await api('chats/'+cid+'/progress/')
+        if(polls.has(timer) && state.revision===payload.revision) progress[cid]=state
+      } catch { /* 进度不可用不影响提交 */ }
+      finally { polling=false }
+    },2500)
+    polls.add(timer)
     drafts[cid]=''
     scrollEnd()
     try {
@@ -193,7 +212,10 @@ async function send() {
         await openChat(current.value)
       }
       warn(e)
-    } finally { delete sending[cid]; if (cid===id.value) scrollEnd() }
+    } finally {
+      clearInterval(timer); polls.delete(timer); delete progress[cid]
+      delete sending[cid]; if (cid===id.value) scrollEnd()
+    }
   } catch (e) { warn(e) }
 }
 /** 新消息到达后滚至底部，不改变其他页面的滚动位置。 */
@@ -325,6 +347,8 @@ onUnmounted(()=>clearTimeout(timer))
                   <div class="answer">
                     <div class="row"><b>PigAgent</b><small v-if="r.retrieval==='OK'" class="good">已检索知识库</small></div>
                     <p v-if="r.message?.answer">{{ r.message.answer }}</p>
+                    <AgentTrace v-if="!demo" :facts="r.facts" :seq="seq" :latest="seq===current.revision"
+                      :disabled="writing || busy || !!text.trim()" @command="cmd=>{text=cmd;send()}"/>
                     <small v-for="reason in r.message?.limitations" :key="reason">{{reason}}</small>
                     <div v-for="(item,i) in r.facts?.suggestions" :key="i" class="result-box">
                       <b>调整建议 · {{ item.step }}</b><p>{{item.reason}}</p><p>{{item.proposal}}</p>
@@ -345,7 +369,14 @@ onUnmounted(()=>clearTimeout(timer))
                   </div>
                 </div>
               </article>
-              <template v-if="writing"><div class="bubble">{{sending[id]}}</div><p class="row"><LoaderCircle class="spin"/>正在分析问题…</p></template>
+              <template v-if="writing">
+                <div class="bubble">{{sending[id]}}</div>
+                <div aria-live="polite" class="result-box">
+                  <p class="row"><LoaderCircle class="spin"/>{{phases[progress[id]?.phase] || '正在分析问题'}}…</p>
+                  <div v-if="progress[id]?.active.length">进行中 · {{progress[id].active.map(n=>roleNames[n]).join(' + ')}}</div>
+                  <small v-if="progress[id]?.done.length">已返回 · {{progress[id].done.map(n=>roleNames[n]).join('、')}}</small>
+                </div>
+              </template>
             </div>
           </div>
           <div class="composer">
@@ -376,6 +407,7 @@ onUnmounted(()=>clearTimeout(timer))
         <Archive v-if="page==='archive'" :demo="demo" :datasets="datasets" :initial="archiveTab" @refresh="refreshData().catch(warn)" @bind="start" @plan="d=>navigate('jobs',{draft:d})" @error="warn" @login="emit('account')"/>
         <Jobs v-if="page==='jobs'" :demo="demo" :datasets="datasets" :target="job" :catalog="catalog" @discuss="plan=>start(null,plan)" @error="warn" @login="emit('account')" @import="navigate('archive','import')"/>
         <Knowledge v-if="page==='knowledge'" :demo="demo" @error="warn" @login="emit('account')"/>
+        <Observability v-if="page==='observability'" :demo="demo" :admin="user?.is_superuser" @error="warn" @login="emit('account')"/>
       </div>
     </main>
     <div class="toast" v-if="notice" role="alert" @click="notice=''">{{notice}} <X/></div>

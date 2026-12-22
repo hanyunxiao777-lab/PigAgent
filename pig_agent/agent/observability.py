@@ -38,6 +38,9 @@ def token_usage(response):
                 cached_tokens=cached if cached is not None else _count(usage, "prompt_cache_hit_tokens"))
 
 
+from threading import Lock
+
+
 class TurnTrace:
     """一个会话回合独享一份追踪。只在发起线程追加事件，检索线程通过 Future 返回耗时。"""
 
@@ -47,29 +50,25 @@ class TurnTrace:
         self.path = Path(owner.agent.store.root) / "logs" / "traces.jsonl"
         self.enabled = setting(owner.config, "agent", "trace_enabled", "true").lower().strip() in {"true", "yes", "1", "on"}
         self.spans = []
+        from .model_gateway import ModelGateway
+        self.resources = getattr(owner.agent.store,"resources",None)
+        self.gateway = ModelGateway(owner.config, owner.agent.store.root,self.resources)
+        self.allowance = self.gateway.allowance
+        self.context = self.gateway.context
+        self._span_lock = Lock()
         self.trace_id = uuid4().hex
         self.started_at = datetime.now(timezone.utc).isoformat()
         self.last_model = None
 
     def record(self, kind, start, **fields):
         """同一条追踪中按序编号，子动作关联到提出它的模型请求。"""
-        self.spans.append(dict(span=len(self.spans) + 1, kind=kind, ms=_milliseconds(start), **fields))
+        with self._span_lock:
+            self.spans.append(dict(span=len(self.spans) + 1, kind=kind, ms=_milliseconds(start), **fields))
+            return len(self.spans)
 
     def chat(self, client, messages, tools, *, stage="react"):
-        """统计一次逻辑模型调用。模型 SDK 内部重试计入耗时，不推算未知账单。"""
-        started = perf_counter()
-        response = None
-        error = None
-        try:
-            response = client.chat(messages, tools=tools)
-            return response
-        except Exception as exc:
-            error = type(exc).__name__
-            raise
-        finally:
-            self.record("llm", started, stage=stage, tools=[t["function"]["name"] for t in tools],
-                        messages=len(messages), error=error, **token_usage(response))
-            self.last_model = len(self.spans)
+        """通过统一网关执行并记录一次逻辑请求。"""
+        return self.gateway.call(client, messages, tools, stage=stage, trace=self)
 
     def finish(self, result, error):
         """生成有覆盖率的回合统计。缺少任一次用量时，总量置空，同时保留原始跨度。"""
@@ -82,12 +81,17 @@ class TurnTrace:
             usage[key] = sum(known) if len(known) == len(calls) else None
             usage[key + "_reported"] = len(known)
         reply = (result or {}).get("reply", {})
-        row = dict(schema=1, trace_id=self.trace_id, started_at=self.started_at,
+        row = dict(schema=1, trace_id=self.trace_id, started_at=self.started_at, budget=self.allowance.report(),
                    ms=_milliseconds(self.start), error=error, kind=reply.get("kind"),
                    source=reply.get("message_source"), retrieval=reply.get("retrieval"),
                    llm_calls=len(calls), tool_calls=len(tools), invalid=counts["INVALID"],
                    denied=counts["DENIED"], repeated=counts["REPEATED"], spans=self.spans, **usage)
         if self.enabled:
+            if self.resources:
+                try:
+                    self.resources.trace(row)
+                except (RuntimeError, ValueError, OSError):
+                    logging.getLogger(__name__).warning("无法写入部署级追踪")
             # 多个 Web 进程可能同时为同一账号写入。追踪失败不得影响业务结果。
             try:
                 self.path.parent.mkdir(exist_ok=True, parents=True)
@@ -108,6 +112,8 @@ def trace_turn(method):
         result = error = None
         try:
             result = method(self, text)
+            if isinstance(result,dict) and "reply" in result:
+                result["reply"].setdefault("facts",{})["model_budget"] = trace.allowance.report()
             return result
         except Exception as exc:
             error = type(exc).__name__

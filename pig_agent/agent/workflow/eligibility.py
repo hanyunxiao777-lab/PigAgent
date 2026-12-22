@@ -19,8 +19,13 @@ def exclusion(info, model, trait):
     valid = summary["traits"].get(trait, {}).get("valid", 0)
     if not valid:
         return "缺少有效标签，请核对性状列、单位、日期和测定口径"
+    binding = info.get("semantics", {}).get("traits", {}).get(trait, {})
+    if binding.get("status") == "incomplete":
+        return "有效观测缺少单位或测定口径，不能拟合此性状"
     if valid < spec["min_training"]:
         return "有效标签少于模型最低训练头数"
+    if info.get("valid_heads", {}).get(trait, valid) < spec["min_training"]:
+        return "有效标签头数低于最低训练头数"
     if spec["requires_genotypes"] and not summary.get("matched"):
         return "芯片与表型个体匹配为零"
     if spec["requires_pedigree"] and not info.get("pedigree", {}).get("linked"):
@@ -41,7 +46,9 @@ def candidates(info, trait):
             spec = model_spec(name)
             available.append(dict(model_id=name, estimate_type=spec["estimate_type"],
                                   min_training=spec["min_training"]))
+    binding = info.get("semantics", {}).get("traits", {}).get(trait, {})
     return dict(trait_code=trait, available=available, excluded=excluded,
+                measurement=binding.get("status", "unknown"), unit=binding.get("unit"),
                 note="仅按档案初筛。仍需核对分群、有效训练头数、标签变异及验证划分。")
 
 

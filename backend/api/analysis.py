@@ -281,6 +281,12 @@ class Chats(AccountView):
         return self.agent.chats.create(**data)
 
 
+class Progress(AccountView):
+    @endpoint(response=out.Progress)
+    def get(self, request, chat_id):
+        return self.agent.chats.progress(chat_id)
+
+
 class Messages(AccountView):
     """对话逐轮存储。只返回经过控制器筛选的结构化回复。"""
 

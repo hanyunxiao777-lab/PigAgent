@@ -125,6 +125,8 @@ class MySQLStore:
     def initialize(self):
         """在既有数据库内建表。DDL 独立执行，避免 MySQL 隐式提交业务事务。"""
         schemas = {
+            "breeding_policies": "policy_id VARCHAR(64), revision INT, body LONGTEXT NOT NULL, PRIMARY KEY(policy_id,revision)",
+            "agent_preferences": "id VARCHAR(64) PRIMARY KEY, value INT NOT NULL",
             "conversations": "id VARCHAR(64) PRIMARY KEY, updated BIGINT, body LONGTEXT",
             "chat_turns": "chat_id VARCHAR(64), seq BIGINT, body LONGTEXT, PRIMARY KEY(chat_id,seq)",
             "import_receipts": "id VARCHAR(64) PRIMARY KEY, fingerprint VARCHAR(64), dataset_id VARCHAR(64), version VARCHAR(64)",
@@ -138,6 +140,11 @@ class MySQLStore:
             "runs": "id VARCHAR(64) PRIMARY KEY, plan_id VARCHAR(64) UNIQUE, body LONGTEXT",
             # 只保存尚未结束的运行引用。Redis 恢复后由调度器对账，防止跨服务提交中断丢单。
             "dispatches": "id VARCHAR(64) PRIMARY KEY, waiting TINYINT NOT NULL, INDEX(waiting)",
+            "run_events": "run_id VARCHAR(64) NOT NULL, sequence BIGINT NOT NULL, body LONGTEXT NOT NULL, PRIMARY KEY(run_id,sequence)",
+            "event_outbox": "id VARCHAR(160) PRIMARY KEY,run_id VARCHAR(64),body LONGTEXT,attempts INT,available_at DOUBLE,owner VARCHAR(32),lease_until DOUBLE,delivered_at DOUBLE, INDEX(delivered_at,available_at)",
+            "external_tasks": "id VARCHAR(64) PRIMARY KEY, context_id VARCHAR(64), fingerprint VARCHAR(64),body LONGTEXT",
+            "resource_ledger": "id VARCHAR(64) PRIMARY KEY, account VARCHAR(64),kind VARCHAR(24),period VARCHAR(24),reserved BIGINT,used BIGINT,expires DOUBLE,settled DOUBLE, INDEX(kind,period,account)",
+            "platform_traces": "id VARCHAR(64) PRIMARY KEY,account VARCHAR(64),created DOUBLE,body LONGTEXT,INDEX(account,created)",
         }
         with self.connect() as con:
             for table, columns in schemas.items():
@@ -156,7 +163,7 @@ class Statements:
 
     def execute(self, sql, args=()):
         """仅转换固定语句。条件值、JSON、中文和包含问号的实际内容始终交给驱动绑定。"""
-        sql = re.sub(r"\b(counters|dataset_versions|plans|runs|dispatches|field_reviews|import_receipts|conversations|chat_turns)\b", self.prefix + r"\1", sql)
+        sql = re.sub(r"\b(breeding_policies|counters|dataset_versions|plans|runs|dispatches|run_events|event_outbox|external_tasks|resource_ledger|platform_traces|field_reviews|import_receipts|conversations|chat_turns|agent_preferences)\b", self.prefix + r"\1", sql)
         self.cursor.execute(sql.replace("?", "%s"), args)
         return self.cursor
 

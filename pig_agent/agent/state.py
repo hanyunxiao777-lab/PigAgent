@@ -96,6 +96,20 @@ class Store:
             raise RuntimeError("业务库配置已改变，请停止运行后再切换数据库")
         self.paths.bind(self.mysql.target)
         self.mysql.initialize()
+        self._resources = None
+
+    @property
+    def resources(self):
+        """All hosts in the same logical deployment share a base database namespace."""
+        if self._resources is None:
+            from pig_agent.config import setting
+            from pig_agent.agent.harness.resources import ResourceLedger
+            deployment = setting(self.config,"harness","resource_namespace","default")
+            shared = MySQLStore("pigagent-resource:"+deployment,self.mysql.options if not self.user_key
+                                else connection_options(self.config,"mysql"))
+            shared.initialize()
+            self._resources = ResourceLedger(shared,self.user_key or "cli",self.config)
+        return self._resources
 
     def reader(self):
         """使用当前工作空间绑定的 MySQL 业务库读取记录。"""
@@ -158,9 +172,13 @@ class Store:
         """在同一账号写事务中去重、检查等待上限并冻结运行。任何 Redis 补投都复用同一编号。"""
         from pig_agent.agent.runtime.queue import QueueFull, scheduler_number
         from pig_agent.agent.runtime.run_control import advance
+        from pig_agent.agent.harness.governance import limits
 
         limit = scheduler_number(self.config, "max_queued_runs_per_user", 5)
         key = plan["plan_id"]
+        current = limits(self.config)
+        frozen = plan.get("limits") or current
+        quota = {key:min(value,current[key]) for key,value in frozen.items()}
         with self.write() as con:
             run_id, latest = con.execute(
                 "SELECT run_id, (SELECT MAX(revision) FROM plans WHERE family=?) FROM plans WHERE id=?",
@@ -170,17 +188,24 @@ class Store:
                 return run_id, False
             if latest != plan["revision"]:
                 raise ValueError("不能确认过期方案，请使用最新修订")
+            if "policy" in plan["request"]:
+                from .planning.policies import resolve
+                if resolve(con, plan["request"]) != plan.get("business_policy"):
+                    raise ValueError("策略快照发生变化，请重新预检")
             run_id = next_id(con, "RUN")
             run = dict(
                 run_id=run_id,
+                protocol_version=plan.get("protocol_version"),
                 dataset_id=plan["dataset_id"],
                 version_id=plan["version_id"],
                 plan_id=key,
                 revision=latest,
                 parent_run_id=plan["parent_run_id"],
-                max_workers=plan["max_workers"],
+                max_workers=min(plan["max_workers"],quota["parallel"]),
+                limits=quota,
                 incomplete=plan["inspection"]["incomplete"],
                 plan_hash=plan["plan_hash"],
+                business_policy=plan.get("business_policy"),
                 dataset_snapshot_id=plan["dataset_snapshot_id"],
                 status="RUNNING",
                 version=1,
@@ -201,8 +226,27 @@ class Store:
                 con.execute("INSERT INTO dispatches VALUES (?,1)", (run_id,))
             con.execute("INSERT INTO runs VALUES (?,?,?)", (run_id, key, encode(run)))
             con.execute("UPDATE plans SET run_id=? WHERE id=?", (run_id, key))
+            self._event(con, run, "run.created")
         self.publish_run(run, "run.created")
         return run_id, True
+
+    @staticmethod
+    def _event(con, run, event_type):
+        from pig_agent.platform_core.protocol import RunEvent
+        event = RunEvent(event_id=f"{run['run_id']}.{run['version']}", run_id=run["run_id"],
+            sequence=run["version"], type=event_type, status=run["status"], occurred_at=time(),
+            steps={k:step["status"] for k,step in run["steps"].items()})
+        con.execute("INSERT INTO run_events VALUES (?,?,?)",
+                    (event.run_id,event.sequence,event.model_dump_json()))
+        from pig_agent.agent.runtime.outbox import enqueue
+        enqueue(con,event)
+
+    def events(self, run_id, after=0, limit=100):
+        with self.reader() as con:
+            self.read(run_id, con=con)
+            rows = con.execute("SELECT body FROM run_events WHERE run_id=? AND sequence>? "
+                               "ORDER BY sequence LIMIT ?",(run_id,after,limit)).fetchall()
+        return [json.loads(row[0]) for row in rows]
 
     def publish_run(self, run, event):
         """输出可浏览的运行清单与状态日志。以业务库为准，禁止慢写入覆盖较新的清单。"""
@@ -227,6 +271,7 @@ class Store:
         with self.write() as con:
             run = self.read(run_id, con=con)
             before = encode(run)
+            prior_status = (run["status"], {key:s["status"] for key,s in run["steps"].items()})
             yield run
             changed = encode(run) != before
             if changed:
@@ -237,5 +282,7 @@ class Store:
                     con.execute("UPDATE dispatches SET waiting=0 WHERE id=?", (run_id,))
                 run["version"] += 1
                 con.execute("UPDATE runs SET body=? WHERE id=?", (encode(run), run_id))
+                if prior_status != (run["status"], {key:s["status"] for key,s in run["steps"].items()}):
+                    self._event(con, run, "run.updated")
         if changed:
             self.publish_run(run, "run.updated")

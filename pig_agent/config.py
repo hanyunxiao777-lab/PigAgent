@@ -14,8 +14,11 @@ def load_config(path: str | Path | None = None) -> ConfigParser:
     files = [DEFAULT_CONFIG]
     if source != DEFAULT_CONFIG:
         files.append(source)
-    elif not os.getenv("PIGAGENT_CONFIG") and LOCAL_CONFIG.is_file() and LOCAL_CONFIG != DEFAULT_CONFIG:
-        files.append(LOCAL_CONFIG)
+    elif not os.getenv("PIGAGENT_CONFIG"):
+        # 兼容旧版根目录配置，个人配置优先。
+        for candidate in (DEFAULT_CONFIG.with_name("config.ini"), LOCAL_CONFIG):
+            if candidate.is_file() and candidate not in files:
+                files.append(candidate)
     for file in files:
         # 关闭插值以保留连接密码中的百分号，并兼容带 BOM 的 UTF-8 文件。
         with file.open(encoding="utf-8-sig") as stream:

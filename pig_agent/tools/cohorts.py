@@ -14,6 +14,7 @@ from datetime import date
 from fractions import Fraction
 from pathlib import Path
 from typing import TypedDict, get_args
+from pig_agent.domains.breeding.semantics import ratio
 
 from .ingest import ImportResult
 from pig_agent.domain.records import InfoField, Observation, PigRecord, exclusion_reason, observations_for
@@ -242,7 +243,7 @@ def _summarize(rows: dict, ids: list[str], target: Target | None) -> dict:
     if target is not None:
         stats["attainment"] = dict(status="SUCCEEDED" if evaluable else "BLOCKED",
                                    passed=passed, denominator=evaluable,
-                                   rate=passed / evaluable if evaluable else None)
+                                   rate=ratio(passed, evaluable) if evaluable else None)
     return stats
 
 

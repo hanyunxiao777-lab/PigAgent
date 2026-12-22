@@ -1,0 +1,38 @@
+name: Agent regression
+on:
+  push:
+    paths: ['pig_agent/**', 'backend/**', 'frontend/src/**', 'tests/**', 'examples/**', 'requirements*.txt', '.github/workflows/agent-regression.yml']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install CPU test dependencies
+        run: python -m pip install -r requirements-core.txt
+      - run: python -m unittest discover -s tests
+      - run: python tests/platform_http_e2e.py
+      - run: python tests/platform_redis_e2e.py
+      - name: Validate generated event contract
+        run: |
+          python -m pig_agent.agent.platform_schema --typescript > protocol.d.ts
+          diff -u frontend/src/protocol.d.ts protocol.d.ts
+      - run: python tests/benchmark.py benchmark-results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-benchmark
+          path: benchmark-results.json

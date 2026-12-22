@@ -4,6 +4,7 @@ from time import time
 
 from pig_agent.agent.state import TERMINAL
 from pig_agent.agent.workflow.checkpoints import evaluate
+from pig_agent.platform_core.dispatch import resolve_dependencies
 
 
 def cancel(store, run_id):
@@ -69,40 +70,48 @@ def advance(run):
     if run["status"] != "RUNNING":
         return
     steps = run["steps"]
+    from pig_agent.agent.workflow.consistency import schedule
+    schedule(run)
+    from pig_agent.agent.harness.governance import police
+    police(run)
     # 新产物与复用产物统一检查，只有规则通过的上游才能解锁后续计算。
     for node in steps.values():
         evaluate(node)
+    from pig_agent.agent.orchestration.professional import review_completed
+    from pig_agent.platform_core.artifacts import usable as usable_artifact
+    review_completed(run)
     changed = True
     while changed:
         changed = False
-        for step in steps.values():
+        for key, step in steps.items():
             if step["status"] != "PENDING":
                 continue
-            pending = False
-            blockers = []
-            for key in step["needs"]:
-                parent = steps[key]
-                if parent["status"] == "SUCCEEDED" and (
-                    parent.get("business") or {}
-                ).get("can_use_downstream", True):
-                    continue
-                if key == "cohorts" and parent["status"] == "BLOCKED" and parent.get("deliverable"):
-                    continue
-                if parent["status"] not in TERMINAL:
-                    pending = True
-                else:
-                    blockers.append(key)
-            if blockers:
+            def usable(key):
+                return usable_artifact(steps[key])
+
+            decision, accepted, blockers = resolve_dependencies(
+                step["needs"], usable=usable, terminal=lambda key: steps[key]["status"] in TERMINAL,
+                minimum=step.get("min_success"),
+            )
+            if decision == "blocked":
                 step.update(
                     status="BLOCKED", blocked_by=blockers, issues=["等待前置结果 " + ", ".join(blockers)]
                 )
                 changed = True
-            elif not pending:
+            elif decision == "ready":
+                from pig_agent.domains.breeding.adaptation import adapt_ready
+                accepted = adapt_ready(run, key, step, accepted)
+                if step["status"] == "BLOCKED":
+                    changed = True
+                    continue
+                if step.get("min_success"):
+                    step.update(accepted_dependencies=accepted,
+                                excluded_dependencies=[k for k in step["needs"] if k not in accepted])
                 step["status"] = "READY"
     if any(s["status"] not in TERMINAL for s in steps.values()):
         return
     goals = [s for s in steps.values() if s["goal"]]
-    if all(s["status"] == "SUCCEEDED" for s in goals) and not run.get("incomplete"):
+    if all(s["status"] == "SUCCEEDED" and usable_artifact(s) for s in goals) and not run.get("incomplete"):
         state = "SUCCEEDED"
     elif any(s.get("deliverable") for s in goals):
         state = "PARTIAL"

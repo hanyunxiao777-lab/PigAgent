@@ -43,7 +43,15 @@ def diagnose(steps):
                 findings.append(dict(card, category="input", checkpoint=point))
         elif status == "SUCCEEDED":
             business = step.get("business") or {}
+            failures = [row for row in step.get("rule_results", []) if not row["passed"]]
+            for row in failures:
+                point = {"genotype_qc": "CP05", "impute": "CP05", "compare_models": "CP06"}.get(
+                    step["tool_id"], "CP07")
+                findings.append(dict(step=name, category="decision", checkpoint=point, code=row["reason_code"],
+                                     message=row["reason"], action="review", evidence=dict(row)))
             for code in business.get("reason_codes", []):
+                if any(row["reason_code"] == code for row in failures):
+                    continue
                 point = {"genotype_qc": "CP05", "compare_models": "CP06"}.get(step["tool_id"], "CP07")
                 evidence = step.get("assessment") or {k: business[k] for k in ("target", "actual", "gap", "unit", "unknown")
                                                        if business.get(k) is not None}

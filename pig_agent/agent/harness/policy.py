@@ -29,6 +29,11 @@ class Policy:
             return int(value)
 
         self.enabled = flag("enabled")
+        self.supervisor = flag("supervisor_enabled")
+        self.llm_supervisor = self.supervisor and flag("llm_supervisor_enabled")
+        self.professional_dispatch = self.llm_supervisor and self.enabled and flag("professional_dispatch_enabled")
+        self.negotiation = self.llm_supervisor and self.enabled and flag("negotiation_enabled")
+        self.peer_rounds = number("max_peer_rounds", 2, 2) if self.negotiation else 0
         self.memory = flag("memory_enabled")
         self.task_state = self.memory and flag("task_state_enabled")
         self.focused = self.enabled and flag("focused_planning_enabled")

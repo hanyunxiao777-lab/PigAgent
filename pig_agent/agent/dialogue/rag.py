@@ -172,7 +172,7 @@ def shared_encoder(config):
 class KnowledgeBase:
     """工作空间内的只读检索快照。构建完成后原子替换索引，避免查询读到半个文件。"""
 
-    def __init__(self, root, config, encoder=None, *, download_model=False):
+    def __init__(self, root, config, encoder=None, *, download_model=False, resources=None):
         """读取分块与召回配置。默认仅使用本地模型，也可注入相同接口的编码器。"""
         # 命令行建库、搜索和直接调用共用此入口。关闭时在创建编码器和访问索引前退出。
         if not retrieval_enabled(config):
@@ -183,6 +183,7 @@ class KnowledgeBase:
         self.path = Path(root) / (f"knowledge.{self.milvus.target}.npz" if self.remote else "knowledge.npz")
         # 显式下载使用独立实例，避免普通查询继承联网权限。编码器内部的锁保护并发推理。
         self.encoder = encoder or (BGE(config, download_model=True) if download_model else shared_encoder(config))
+        self.resources = resources
         self.k = int(setting(config, "retrieval", "retrieval_k", "10"))
         self.m = int(setting(config, "retrieval", "candidate_m", "3"))
         self.parent = int(setting(config, "retrieval", "parent_chunk_size", "1200"))
@@ -224,7 +225,9 @@ class KnowledgeBase:
                             break
         if not children:
             raise ValueError("没有可用的知识正文")
-        vectors = unit_vectors(self.encoder.encode([c["text"] for c in children]), len(children))
+        from pig_agent.devices import resource_scope
+        with resource_scope(self.resources):
+            vectors = unit_vectors(self.encoder.encode([c["text"] for c in children]), len(children))
         meta = dict(
             version=uuid4().hex,
             allow_llm=allow_llm,
@@ -278,7 +281,9 @@ class KnowledgeBase:
             raise PermissionError("本知识库仅供本地检索，未授权将片段传给 LLM")
         with ThreadPoolExecutor(max_workers=1) as pool:
             keywords = pool.submit(sparse.search, query, self.k)
-            vector = unit_vectors(self.encoder.encode([query]), 1)[0]
+            from pig_agent.devices import resource_scope
+            with resource_scope(self.resources):
+                vector = unit_vectors(self.encoder.encode([query]), 1)[0]
             if meta["revision"] != self.encoder.diagnostics.get("revision"):
                 raise ValueError("嵌入权重版本已更换，请重新建库")
             if self.remote:
