@@ -16,14 +16,18 @@ class ModelGateway:
         self.resources = resources
         self.ledger = DailyLedger(root,config) if root is not None and resources is None else None
 
-    def call(self, client, messages, tools: Sequence = (), *, stage="react", trace=None, max_tokens=None):
+    def call(self, client, messages, tools: Sequence = (), *, stage="react", trace=None, max_tokens=None, schema=None):
         from pig_agent.agent.observability import token_usage
 
         started = perf_counter()
         response = None
         error = None
         messages = self.context.fit(stage, messages, tools, trace)
-        reservation = self.allowance.reserve(messages, tools, stage=stage, output_cap=max_tokens)
+        native = isinstance(client, LLMClient) and client.profile.strategy != "prompt" and schema
+        charged = [*tools, {"schema": schema}] if native else tools
+        if isinstance(client, LLMClient) and client.profile.compact and schema:
+            max_tokens = min(max_tokens or 4096, 1536 if stage in ("supervisor", "replan") else 768)
+        reservation = self.allowance.reserve(messages, charged, stage=stage, output_cap=max_tokens)
         try:
             day = self.resources.tokens(sum(reservation)) if self.resources else (
                 self.ledger.reserve(sum(reservation)) if self.ledger else None)
@@ -31,7 +35,7 @@ class ModelGateway:
             self.allowance.settle(reservation, {"input_tokens":0, "output_tokens":0})
             raise
         try:
-            options = {"max_tokens":reservation[1]} if isinstance(client, LLMClient) else {}
+            options = {"max_tokens":reservation[1], "schema":schema} if isinstance(client, LLMClient) else {}
             response = client.chat(messages, tools=tools, **options)
             return response
         except Exception as exc:

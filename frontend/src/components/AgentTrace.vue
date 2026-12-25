@@ -10,9 +10,14 @@ function taskName(id){
 }
 const patch=computed(()=>props.facts?.correction)
 const values=reactive({})
-const labels={knowledge:'育种问答',quality:'数据质控',genomics:'基因分析',modeling:'模型优化',breeding:'遗传评估与选配',
+const labels={ANSWER:'直接回答',CLARIFY:'补充信息',INSPECT:'档案检查',CREATE:'新建分析',REVIEW:'解读结果',
+  EXTEND:'追加任务',MODIFY:'修订方案',COMPARE:'方案比较',REPLAN:'重新规划',RESUME:'续跑',
+  knowledge:'育种问答',quality:'数据质控',genomics:'基因分析',modeling:'模型优化',breeding:'遗传评估与选配',
   ok:'复核通过',warning:'警告，可继续',partial:'部分可用',unverified:'未复核',blocked:'必须阻断',checked:'已检查',needs_input:'待补件',unavailable:'不可用',replan:'请求重规划',
   pending:'待批准',approved:'已发布',rejected:'已驳回',run:'专业检查',context:'读取摘要',verify:'补充核验',
+  direct:'直接查询',COMPLETED:'已交付',WAITING_APPROVAL:'等待确认',NEEDS_INPUT:'待补充信息',
+  PARTIAL:'部分交付',NEEDS_ACTION:'缺少交付物',BLOCKED:'受阻',BUDGET_EXHAUSTED:'预算已用完',NEEDS_REPLAN:'需要重规划',
+  ADD_TASK:'增加检查',ADD_DEPENDENCY:'增加前置条件',RETRY_TASK:'重新核验',
   llm:'模型规划',rules:'规则分发',fallback:'规则回退'}
 function preview(i){
   if(values[i] === '' || !Number.isFinite(values[i])) return
@@ -34,6 +39,28 @@ function preview(i){
       <summary>执行过程 · {{labels[trace.planner] || '主管'}} · {{trace.waves?.length || 0}} 批
         <span v-if="trace.resumed">已恢复</span><span v-if="trace.replans">调整 {{trace.replans}} 次</span>
       </summary>
+      <div v-if="trace.intent">
+        {{labels[trace.intent] || trace.intent}}
+        <span v-if="trace.base_status"> · 原任务 {{trace.base_status}}</span>
+        <span v-if="trace.route==='review'"> · 只读</span>
+        <span v-if="facts.delivery"> · {{labels[facts.delivery.status] || facts.delivery.status}}</span>
+        <span v-else-if="trace.status==='drafted'"> · 草案待确认</span>
+        <span v-if="facts.delivery?.repairs && Object.keys(facts.delivery.repairs).length">
+          · 补救 {{Object.values(facts.delivery.repairs).reduce((total,n)=>total+n,0)}} 次
+        </span>
+      </div>
+      <div v-if="facts.delivery?.approval_pending && facts.delivery.status !== 'WAITING_APPROVAL'">草案仍需确认</div>
+      <div v-if="facts.delivery?.failed_tasks?.length">未通过 {{facts.delivery.failed_tasks.map(taskName).join('、')}}</div>
+      <div v-for="(change,i) in trace.amendments" :key="'change-'+i">
+        {{labels[change.op] || change.op}} · {{taskName(change.task)}}
+        <span v-if="change.after?.length"> ← {{change.after.map(taskName).join('、')}}</span>
+      </div>
+      <div v-if="trace.review_required?.length">需复核 {{trace.review_required.join('、')}}</div>
+      <div v-if="trace.plan_diff?.reuse" class="report">
+        <small v-for="(label,key) in {reuse:'复用',recompute:'重算',add:'新增',removed:'移除',blocked:'受阻'}" :key="key">
+          <template v-if="trace.plan_diff[key]?.length">{{label}} {{trace.plan_diff[key].join('、')}}</template>
+        </small>
+      </div>
       <div v-for="(group,i) in trace.waves" :key="i" class="wave">
         <small>第 {{i+1}} 批 {{group.length>1?'· 并行':''}}</small>
         <details v-for="name in group" :key="name">

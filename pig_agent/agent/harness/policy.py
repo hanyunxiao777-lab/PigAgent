@@ -1,5 +1,6 @@
 """每轮独立的 Harness 预算。开关只控制纠错和优化，不改变授权边界。"""
 from collections import Counter
+from threading import Lock
 from configparser import ConfigParser
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -48,6 +49,11 @@ class Policy:
         self.delay = number("retry_initial_delay", 1, 10)
         self.cap = number("retry_max_delay", 8, 60)
         self.stalls = max(1, number("max_no_progress", 3, 8))
+        self.fast_review = self.enabled and flag("fast_review_enabled")
+        self.repairs = number("max_turn_repairs", 3, 10) if self.correct else 0
+        self.output_repairs = number("max_output_repairs", 2, 4)
+        self.completion_repairs = number("max_completion_repairs", 2, 4)
+        self.session_replans = number("max_session_replans", 10, 1000)
         self.replans = number("max_replanning_attempts", 2, 5)
 
 
@@ -68,8 +74,24 @@ class Budget:
         self.policy, self.trace = policy, trace
         self.remaining = policy.retries
         self.corrections = Counter()
+        self.repairs = Counter()
+        self.repair_lock = Lock()
         self.replans = 0
         self.stalled = 0
+
+    def claim_replan(self, prior, *, schedule=False):
+        with self.repair_lock:
+            p = self.policy
+            if (not p.replan or self.replans >= p.replans or prior + self.replans >= p.session_replans):
+                return False
+            if schedule:
+                if sum(self.repairs.values()) >= p.repairs or self.stalled >= p.stalls:
+                    return False
+                self.repairs["replan"] += 1
+            self.replans += 1
+            self.trace.record("replan", perf_counter(), source="graph" if schedule else "tool",
+                              attempt=self.replans)
+            return True
 
     def wait(self, error, stage):
         """指数退避并加入抖动。服务端要求超过等待上限时放弃本轮重试。"""
@@ -88,7 +110,10 @@ class Budget:
                 return False
         if delay > p.cap:
             return False
-        self.remaining -= 1
+        with self.repair_lock:
+            if self.remaining <= 0:
+                return False
+            self.remaining -= 1
         start = perf_counter()
         sleep(delay)
         self.trace.record("retry", start, stage=stage, error=type(error).__name__, remaining=self.remaining)
@@ -103,11 +128,26 @@ class Budget:
                 if not self.wait(error, stage):
                     raise
 
+    def repair(self, kind, stage, code):
+        p = self.policy
+        maximum = {"output": p.output_repairs, "completion": p.completion_repairs,
+                   "decision": 1, "tool": p.total, "replan":p.replans, "review":1}[kind]
+        with self.repair_lock:
+            if (sum(self.repairs.values()) >= p.repairs or self.repairs[kind] >= maximum
+                    or self.stalled >= p.stalls):
+                return False
+            self.repairs[kind] += 1
+            self.trace.record("repair", perf_counter(), level=kind, stage=stage, code=code,
+                              attempt=self.repairs[kind])
+            return True
+
     def correction(self, name):
         """按动作及本轮两个维度限制重试，不允许未知工具通过换名规避限制。"""
         p = self.policy
         if (not p.correct or self.corrections[name] >= p.attempts
                 or sum(self.corrections.values()) >= p.total or self.stalled >= p.stalls):
+            return False
+        if not self.repair("tool", "react", name):
             return False
         self.corrections[name] += 1
         self.trace.record("correction", perf_counter(), name=name, attempt=self.corrections[name])

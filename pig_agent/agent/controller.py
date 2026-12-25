@@ -275,7 +275,7 @@ class LocalAgent:
         from .evidence import build
         return build(self, run_id)
 
-    def trial_plan(self, run_id, evidence_id, objective="correlation"):
+    def trial_plan(self, run_id, evidence_id, objective="correlation", *, request_id=None):
         from .trials import draft_patch
         from .harness.governance import limits
         center = self.evidence(run_id)
@@ -285,17 +285,17 @@ class LocalAgent:
             raise ValueError("程序版本已变化，请先重新预检")
         old = self.store.read(center["plan_id"], plan=True)
         patch = draft_patch(old,limits(self.store.config)["candidates"],self.get_run(run_id))
-        return self.resume_run(run_id,patch,strategy=dict(evidence=evidence_id,objective=objective,
+        return self.resume_run(run_id,patch,request_id=request_id,strategy=dict(evidence=evidence_id,objective=objective,
             title="并行模型试算", reason="使用相同验证划分比较候选，确认后启动"))
 
-    def propose_strategy(self, run_id, evidence_id, strategy_id):
+    def propose_strategy(self, run_id, evidence_id, strategy_id, *, request_id=None):
         center = self.evidence(run_id)
         item = next((s for s in center["strategies"] if s["id"] == strategy_id), None)
         if center["id"] != evidence_id or not item or not item["patch"]:
             raise ValueError("策略已变化或仅供人工复核，请重新加载证据")
         if center["implementation"] != implementation_id():
             raise ValueError("计算版本已变化，请重新预检")
-        return self.resume_run(run_id, item["patch"], strategy=dict(
+        return self.resume_run(run_id, item["patch"], request_id=request_id, strategy=dict(
             id=strategy_id, evidence=evidence_id, reason=item["reason"], title=item["title"]))
 
     def _prepare(self, plan):

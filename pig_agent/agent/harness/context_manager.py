@@ -69,7 +69,7 @@ class AgentContext:
             return data
         omitted = []
         data["context_omitted"] = omitted
-        for key in ("recent", "historical_hints", "historical_hints_only", "context"):
+        for key in ("recent", "prior_decisions", "historical_hints", "historical_hints_only", "context"):
             if key in data:
                 data.pop(key)
                 omitted.append(key)
@@ -130,7 +130,7 @@ class AgentContext:
                 end = index + 1
                 while end < len(rows) and rows[end].get("role") == "tool":
                     end += 1
-                if any(call.get("function", {}).get("name") in {"draft_plan", "propose_revision"}
+                if any(call.get("function", {}).get("name") in {"draft_plan", "draft_followup", "propose_revision"}
                        for call in rows[index]["tool_calls"]):
                     continue
                 rows[index:end] = [None] * (end - index)

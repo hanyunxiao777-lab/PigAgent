@@ -66,9 +66,9 @@ class TurnTrace:
             self.spans.append(dict(span=len(self.spans) + 1, kind=kind, ms=_milliseconds(start), **fields))
             return len(self.spans)
 
-    def chat(self, client, messages, tools, *, stage="react"):
+    def chat(self, client, messages, tools, *, stage="react", schema=None):
         """通过统一网关执行并记录一次逻辑请求。"""
-        return self.gateway.call(client, messages, tools, stage=stage, trace=self)
+        return self.gateway.call(client, messages, tools, stage=stage, trace=self, schema=schema)
 
     def finish(self, result, error):
         """生成有覆盖率的回合统计。缺少任一次用量时，总量置空，同时保留原始跨度。"""
@@ -81,7 +81,7 @@ class TurnTrace:
             usage[key] = sum(known) if len(known) == len(calls) else None
             usage[key + "_reported"] = len(known)
         reply = (result or {}).get("reply", {})
-        row = dict(schema=1, trace_id=self.trace_id, started_at=self.started_at, budget=self.allowance.report(),
+        row = dict(schema=1, architecture=reply.get("facts", {}).get("architecture", {}), trace_id=self.trace_id, started_at=self.started_at, budget=self.allowance.report(),
                    ms=_milliseconds(self.start), error=error, kind=reply.get("kind"),
                    source=reply.get("message_source"), retrieval=reply.get("retrieval"),
                    llm_calls=len(calls), tool_calls=len(tools), invalid=counts["INVALID"],

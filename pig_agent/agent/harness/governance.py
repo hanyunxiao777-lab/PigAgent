@@ -30,12 +30,19 @@ def worker_limits(config, tool, global_limits):
                         PolicyLayer(tool,ceilings=local)]).ceilings
 
 
+class BudgetExhausted(RuntimeError):
+    """A local reservation failed before contacting the provider."""
+
+
 class Allowance:
     def __init__(self, config):
         self.calls = limit(config,"max_llm_calls",64,512)
         self.tokens = limit(config,"max_turn_tokens",500000,10000000)
         self.output = limit(config,"max_response_tokens",4096,65536)
         self.local_calls = Counter()
+        self.tools = Counter()
+        self.tool_limit = limit(config, "max_turn_tool_calls", 64, 1024)
+        self.per_tool = limit(config, "max_calls_per_tool", 16, 256)
         self.inspections = 0
         self.max_inspections = limit(config, "max_turn_inspections", 16, 128)
         self.stages = {}
@@ -50,11 +57,23 @@ class Allowance:
         self.denied = []
         self.lock = Lock()
 
-    def take_inspection(self):
+    def take_tool(self, name):
+        with self.lock:
+            if sum(self.tools.values()) >= self.tool_limit or self.tools[name] >= self.per_tool:
+                self.denied.append("tool")
+                return False
+            self.tools[name] += 1
+            return True
+
+    def take_inspection(self, name="inspection"):
         with self.lock:
             if self.inspections >= self.max_inspections:
                 self.denied.append("inspection")
                 return False
+            if sum(self.tools.values()) >= self.tool_limit or self.tools[name] >= self.per_tool:
+                self.denied.append("tool")
+                return False
+            self.tools[name] += 1
             self.inspections += 1
             return True
 
@@ -65,12 +84,12 @@ class Allowance:
         with self.lock:
             if self.local_calls[bucket] >= self.stages.get(bucket,self.calls):
                 self.denied.append(bucket)
-                raise RuntimeError(f"本轮 {bucket} 模型调用预算不足")
+                raise BudgetExhausted(f"本轮 {bucket} 模型调用预算不足")
             available = self.tokens-self.used-self.booked-size
             if self.count >= self.calls or available <= 0:
                 reason = "调用次数" if self.count >= self.calls else "Token"
                 self.denied.append(reason)
-                raise RuntimeError(f"本轮模型{reason}预算不足")
+                raise BudgetExhausted(f"本轮模型{reason}预算不足")
             self.count += 1
             self.local_calls[bucket] += 1
             output = min(self.output, available, output_cap or self.output)
@@ -88,6 +107,7 @@ class Allowance:
             return dict(calls=self.count, max_calls=self.calls, tokens=self.used,
                         reserved=self.booked, max_tokens=self.tokens, denied=list(self.denied),
                         stage_calls=dict(self.local_calls), inspections=self.inspections,
+                        tool_calls=dict(self.tools), max_tool_calls=self.tool_limit,
                         max_inspections=self.max_inspections)
 
 

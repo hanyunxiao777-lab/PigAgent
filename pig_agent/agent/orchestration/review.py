@@ -137,8 +137,10 @@ def adjudicate(name, job, result):
         return
     if model in {"unverified", "replan"} and level != "blocked":
         level, reason = model, "复核未完成或需要调整计划，保留已取得的工具结果。"
-    elif model == "blocked" and level == "ok":
-        level, reason = "warning", reason + " 模型提出异议，需核对。"
+    elif model == "blocked" and level != "blocked":
+        result["disagreement"] = dict(rule=level, model=model,
+                                      checked="verification" in result)
+        level, reason = "replan", reason + " 专业复核有异议，需要补查后重新裁决。"
     if result.get("peer_warning") and level in PASS:
         level = "warning" if level == "ok" else level
         reason += " 同伴提出复核建议，需核对相关口径或范围。"

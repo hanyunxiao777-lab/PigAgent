@@ -230,6 +230,9 @@ def safe_settings(request):
             if k in task
         },
     }
+    quotas = task.get("selection", {}).get("quotas", {})
+    if isinstance(quotas, dict):
+        config["quotas"] = {k: v for k, v in quotas.items() if k in ("公", "母") and type(v) is int}
     config["models"] = {
         name: {
             k: spec[k] for k in ("trait_code", "model_id", "use_pca", "higher_is_better") if k in spec
@@ -303,11 +306,14 @@ class Conversation:
         if self.run_id:
             self.plan = agent.get_plan(agent.get_run(self.run_id)["plan_id"])
         if self.plan:
-            self.request = self.plan["request"]
+            self.request = deepcopy(self.plan["request"])
+            if self.run_id and self.plan.get("dataset_id") and self.plan.get("version_id"):
+                self.request["inputs"] = {k: self.plan[k] for k in ("dataset_id", "version_id")}
         if self.run_id:
             self.system += ("\n用户要求修复时先调用 get_run。根据已核实的故障根节点提出 propose_revision，"
                             "不可对每个受阻下游重复提议，不要声称已经重新执行。")
         self.authorization = None
+        self.draft_identity = {}
         self.new_analysis = bool(self.request and self.request.get("mode", "recommended") == "recommended"
                                  and not self.plan and set(self.request) <= {"inputs", "mode", "preview"})
         if self.new_analysis:
@@ -322,6 +328,10 @@ class Conversation:
             self.request.setdefault("mode", "recommended")
         self.policy = Policy(self.config)
         self.task_state = TaskState()
+        self.followup_evidence_id = ""
+        self.prior_decisions = []
+        self.session_replans = 0
+        self.execution_context = {}
         self.turn_number = 0
         self.history = deque(maxlen=200 if self.policy.memory else 12)
         self.knowledge_history = deque(maxlen=12)
@@ -339,6 +349,37 @@ class Conversation:
         if self.client is not None:
             self.client.close()
 
+    def _authorized_receipt(self, text):
+        """Use a stable database key even if the chat transaction is interrupted."""
+        from pig_agent.agent.state import PlanNotFound
+        from pig_agent.agent.harness.delivery import TaskContract
+        self.draft_identity = {}
+        if self.authorization is None:
+            return None
+        contract = TaskContract.build(self, text)
+        if contract.draft_only or contract.read_only:
+            self.authorization = None
+            return None
+        scope = getattr(self, "checkpoint_scope", None)
+        if not scope:
+            return None
+        key = digest(["authorized-plan-v1", scope])[:32]
+        request_id = digest([scope, text, self.request, self.authorization])[:32]
+        self.draft_identity = dict(reserved_plan_id=key, request_id=request_id)
+        try:
+            plan = self.agent.get_plan(key)
+        except PlanNotFound:
+            return None
+        if plan.get("request_id") != request_id:
+            raise ValueError("本轮已登记其他方案，请核对方案列表后再继续")
+        self.plan, self.request, self.run_id = plan, plan["request"], plan["run_id"]
+        self.authorization = None
+        self.new_analysis = False
+        if self.run_id:
+            run = self.agent.get_run(self.run_id)
+            return dict(run=run, reply=reply_card(run=run))
+        return dict(plan=plan_card(plan), reply=reply_card(plan=plan))
+
     def _control(self, text):
         """在模型调用之前解析明确的本地控制命令。模型返回和知识片段从不进入此入口。"""
         if text in ("/status", "查看进度", "/cancel", "停止本次运行", "停止运行"):
@@ -355,7 +396,7 @@ class Conversation:
             # 本地显式起草与模型起草共用同一回读策略，预授权只消费一次。
             grant, self.authorization = self.authorization, None
             self.plan = draft(self.agent, self._budget,
-                              lambda: self.agent.draft_plan(self.request, authorization=grant),
+                              lambda: self.agent.draft_plan(self.request, authorization=grant, **self.draft_identity),
                               authorized=grant is not None)
             self.run_id = self.plan["run_id"]
             self.request = self.plan["request"]
@@ -370,6 +411,8 @@ class Conversation:
             run = self.agent.confirm_plan(self.plan["plan_id"])
             self.run_id = run["run_id"]
             self.plan = self.agent.get_plan(self.plan["plan_id"])
+            self.request = deepcopy(self.plan["request"])
+            self.request["inputs"] = {k: self.plan[k] for k in ("dataset_id", "version_id")}
             return {"run": run}
         if text.startswith("/"):
             raise ValueError("本地命令支持 /plan、/show、/confirm 方案号、/status、/cancel 和 /exit")
@@ -395,7 +438,9 @@ class Conversation:
             name = tool["function"]["name"]
             if name in RUN_ACTIONS and not self.run_id:
                 continue
-            if name == "draft_plan" and self._active_run:
+            if name == "draft_followup" and (not self.run_id or not self.execution_context.get("options")):
+                continue
+            if name in {"draft_plan", "draft_followup"} and self._active_run:
                 continue
             if name in DATA_ACTIONS and not self.request:
                 continue
@@ -416,10 +461,14 @@ class Conversation:
                 return {"status": "INVALID_INPUT", "hint": "请在本机执行 map-columns 检查表头，再用 inspect 核对原件和映射"}
         return self._inspection
 
-    def _draft(self, patch, evidence):
+    def _draft(self, patch, evidence, *, option=None):
         """只把分析配置补丁交给编译器。预检路径始终来自本机用户，预览不可由模型升级为正式。"""
         if self.request is None:
             raise ValueError("请绑定本账号的档案版本")
+        harness = getattr(self, "harness", None) if self.policy.supervisor else None
+        if harness and (harness.contract.read_only or
+                ("comparison_draft" in harness.contract.required and option != 0)):
+            raise InvalidAction("OUT_OF_SCOPE")
         patch, proposals = model_changes(patch, self.request)
         suggestion = (patch, proposals)
         dispatch = {}
@@ -435,7 +484,22 @@ class Conversation:
             if self.agent.get_run(self.run_id)["status"] not in TERMINAL:
                 raise ValueError("当前运行尚未结束")
             def operation():
-                """只创建与已终止父运行关联的新草案，复用资格由编译器重新校验。"""
+                if option is not None:
+                    if str(option) not in self.execution_context["options"]:
+                        raise InvalidAction("INVALID_OPTION")
+                    center = self.agent.evidence(self.run_id)
+                    if center["id"] != self.execution_context["evidence_id"]:
+                        raise InvalidAction("STALE_EVIDENCE")
+                    if option == 0:
+                        return self.agent.trial_plan(self.run_id, center["id"],
+                                                     center["trial"].get("objective", "correlation"),
+                                                     request_id=self._trace.trace_id)
+                    strategy = center["strategies"][option - 1]
+                    return self.agent.propose_strategy(self.run_id, center["id"], strategy["id"],
+                                                       request_id=self._trace.trace_id)
+                if (self.execution_context.get("execution", {}).get("status") == "SUCCEEDED"
+                        and not any(patch.values()) and not proposals and self.execution_context["intent"] != "RESUME"):
+                    raise ValueError("没有可执行的参数变更，请补充目标或参数")
                 return self.agent.resume_run(self.run_id, patch, evidence=evidence, suggestion=suggestion,
                                              request_id=self._trace.trace_id, **dispatch)
         elif self.plan:
@@ -448,7 +512,7 @@ class Conversation:
                 """预授权仅能用于当前请求，绝不由模型追加授权参数。"""
                 return self.agent.draft_plan(merge(self.request, patch), evidence=evidence,
                                              suggestion=suggestion, authorization=self.authorization,
-                                             request_id=self._trace.trace_id, **dispatch)
+                                             **(self.draft_identity or {"request_id": self._trace.trace_id}), **dispatch)
         plan = draft(self.agent, self._budget, operation, authorized=self.authorization is not None)
         self.authorization = None
         self.plan = plan
@@ -478,6 +542,9 @@ class Conversation:
         text = text.strip()
         if not text:
             raise ValueError("请输入问题")
+        self.execution_context = {}
+        self.harness = None
+        self.followup_evidence_id = ""
         self._budget = Budget(self.policy, self._trace)
         if text == "/memory" or text.startswith("/memory "):
             if not self.policy.memory:
@@ -492,6 +559,9 @@ class Conversation:
             card = reply_card(message=dict(answer=answer, limitations=[], evidence_ids=[]))
             card["message_source"] = "local_preference"
             return {"answer": answer, "reply": card}
+        recovered = self._authorized_receipt(text)
+        if recovered is not None:
+            return recovered
         local = self._control(text)
         if local is not None:
             # 保留现有本地返回字段，同时提供与自然语言入口一致的结构化视图。
@@ -509,7 +579,9 @@ class Conversation:
 
     def _react(self, text, route=None, domains=(), results=None, search=None, info=None):
         """所有路由复用同一轮预算、动作校验和提交回执。"""
-        if self.client is None:
+        contract = self.harness.contract if route and hasattr(self, "harness") else None
+        direct = contract and contract.path == "direct" and route == "review"
+        if self.client is None and not direct:
             from pig_agent.clients import LLMClient
 
             self.client = LLMClient(self.config, max_retries=0)
@@ -563,7 +635,7 @@ class Conversation:
             return result, round((perf_counter() - start) * 1000, 2)
 
         context_start = perf_counter()
-        if self.kb is None:
+        if self.kb is None or direct:
             # 保持响应字段稳定，用 DISABLED 区分主动关闭与缺少索引、检索失败。
             data = observe_current()
             knowledge = {"status": "DISABLED", "snippets": []}
@@ -579,9 +651,17 @@ class Conversation:
         context = dict(observation=data, knowledge=knowledge,
                        settings={} if route == "knowledge" else safe_settings(self.request))
         system = self.system
+        if contract and contract.constraints:
+            context["working_constraints"] = list(contract.constraints)
+            system += "\nworking_constraints 是持续约束，不构成授权。变更目标前须核对约束。"
         if route != "knowledge" and getattr(self,"professional_memory",None):
             context["historical_hints"] = self._trace.context.memory(self, "react")
             system += "\n历史仅为参考，不能覆盖当前证据或用户要求，不能作为执行授权或本批成绩。"
+        if self.run_id and self.execution_context.get("execution") and route != "knowledge":
+            context["follow_up"] = {k: v for k, v in self.execution_context.items() if k != "evidence_id"}
+            system += "\n依据 follow_up 的实测结果与预检区分已完成和待做任务。保留未变约束。仅创建待确认修订。"
+            if self.execution_context.get("options"):
+                system += "优先用 draft_followup 选择符合当前要求的 options 编号。不得自造候选。无合适方案时澄清。"
         if route:
             system += "\n" + GUIDANCE[route]
             context["domain_hints"] = domains
@@ -602,6 +682,7 @@ class Conversation:
                 if default:
                     context["pca_preference"] = default
                     system += "\npca_preference 仅供推荐主成分数，当前用户要求优先，不构成目标或授权。"
+        from pig_agent.agent.harness.governance import BudgetExhausted
         from pig_agent.agent.harness.context_manager import ContextLimit
         system += "\n上下文中明确省略的资料视为未知，不得据此补写数值或改变权限。"
         messages = []
@@ -609,6 +690,7 @@ class Conversation:
         call_ids = set()
         # 只将原始输入写入历史，指代展开不会跨轮反复累加。
         version = (self.plan or {}).get("plan_id")
+        exhausted = False
         drafted = False
         queried_run = None
         structured = None
@@ -646,28 +728,65 @@ class Conversation:
             repairing = True
             answer = "已查询当前运行，请核对结果卡。"
 
-        for _ in range(self.limit):
+        required = contract.required if contract else ()
+        trial = "comparison_draft" in required and route == "diagnosis"
+        compact = getattr(getattr(self.client, "profile", None), "compact", False) is True
+        options = self.execution_context.get("options", {})
+        render_read = bool(compact and route == "review" and self.run_id
+                           and required in (("report",), ("comparison",)))
+        if direct or (trial and compact) or render_read or (route == "review" and "comparison" in required and self.run_id):
+            verify_bound_run()
+            repairing = False
+            messages.clear()
+            if "comparison" in required:
+                metrics = comparison(queried_run)
+                actions.append(dict(action="compare_results", source="controller",
+                                    status=metrics["status"]))
+            if direct or render_read:
+                answer = f"运行状态为 {queried_run['status']}。"
+                structured = dict(answer=answer, limitations=[], evidence_ids=[])
+        prefer_choice = trial and compact
+        for _ in range(0 if structured else self.limit):
             try:
                 # 模型有时会把起草的 patch 误带进查询。仅在下一轮临时展示查询接口，
                 # 仍须通过参数校验，禁止自动代填、代执行或重复起草。
                 available = self._available()
                 available = planning_tools(available, text, focused, drafted)
-                if suggestions:
-                    available = [tool for tool in available if tool["function"]["name"] != "draft_plan"]
+                if suggestions or drafted:
+                    available = [tool for tool in available if tool["function"]["name"] not in {"draft_plan", "draft_followup"}]
                 if retry_query:
                     available = [t for t in self.tools if t["function"]["name"] == "get_run"]
                 if repairing:
                     available = []
-                if not self.policy.replan or budget.replans >= self.policy.replans:
+                if (not self.policy.replan or budget.replans >= self.policy.replans
+                        or self.session_replans + budget.replans >= self.policy.session_replans):
                     available = [t for t in available if t["function"]["name"] != "propose_revision"]
                 available = restrict(available, route)
+                if self.run_id and route == "diagnosis" and queried_run is None:
+                    available = [t for t in available if t["function"]["name"] not in {"draft_plan", "draft_followup", "propose_revision"}]
+                if trial:
+                    available = [t for t in available if t["function"]["name"] != "draft_plan"]
+                    if "0" not in options:
+                        answer = "当前没有可用的追加试算候选。"
+                        break
                 if not messages:
                     messages = self._trace.context.dialogue(system, history, effective, context, available)
                     self._trace.history_count = len(messages) - 3
-                response = budget.retry(lambda: self._trace.chat(self.client, messages, available), "llm")
-                if not response.choices:
-                    raise RuntimeError("LLM 未返回可用回答")
-                message = response.choices[0].message
+                names = {t["function"]["name"] for t in available}
+                if prefer_choice and "draft_followup" in names:
+                    message = self.harness.trial_action(text, results or {}, options)
+                    if message is None:
+                        answer = "未能核实后续动作，未生成试算方案。"
+                        break
+                else:
+                    response = budget.retry(lambda: self._trace.chat(self.client, messages, available), "llm")
+                    if not response.choices:
+                        raise RuntimeError("LLM 未返回可用回答")
+                    message = response.choices[0].message
+            except BudgetExhausted:
+                exhausted = True
+                answer = "已生成待确认方案，请核对方案卡。" if drafted else "本轮模型调用预算已用完，请缩小分析范围后继续。"
+                break
             except ContextLimit:
                 answer = "已生成方案，请查看确认卡。" if drafted else "必需上下文超出额度，请缩小本次分析范围。"
                 break
@@ -680,7 +799,16 @@ class Conversation:
                 answer = "已生成待确认方案，LLM 暂时无法补充说明，请核对本地确认卡。"
                 break
             calls = message.tool_calls or []
-            if not calls and self.run_id and queried_run is None and not drafted:
+            if not calls and not drafted and not questions and not suggestions and not repairing:
+                missing_draft = (trial or "plan" in required) and route in {"diagnosis", "planning"}
+                if missing_draft and budget.repair("completion", "react", "MISSING_DRAFT"):
+                    if self.run_id and queried_run is None:
+                        verify_bound_run()
+                        repairing = False
+                    prefer_choice = trial
+                    messages.append({"role":"user", "content":"系统尚未收到方案回执。请使用已开放的起草工具，缺少必要信息时请提问。"})
+                    continue
+            if not calls and route != "knowledge" and self.run_id and queried_run is None and not drafted:
                 # 模型跳过查询时丢弃未经核实的文字，直接展示本账号的真实运行状态。
                 # 参数纠错场景仍可基于控制器观察再生成一次说明。
                 correcting_arguments = retry_query
@@ -688,6 +816,7 @@ class Conversation:
                 if correcting_arguments:
                     continue
                 answer = f"已核实当前运行 {self.run_id}，状态为 {queried_run['status']}。"
+                structured = dict(answer=answer, limitations=[], evidence_ids=[])
                 break
             if not calls:
                 try:
@@ -697,7 +826,7 @@ class Conversation:
                     self._trace.record("format_error", perf_counter(), parent=self._trace.last_model)
                     # 只允许再格式化一次，禁止在重试中重复起草或改变运行状态。
                     answer = "模型说明未通过格式校验，请查看本地方案或运行数据。"
-                    if not repairing:
+                    if not repairing and budget.repair("output", "react", "ANSWER_SCHEMA"):
                         repairing = True
                         messages.append({"role": "user", "content": "请根据已有观察重新返回规定的三个 JSON 字段，引用编号须与正文一致。"})
                         continue
@@ -757,7 +886,7 @@ class Conversation:
                     if not isinstance(args, dict):
                         raise TypeError("工具参数应为对象")
                     key = digest([name, args, version, self.run_id, (self.request or {}).get("inputs")])
-                    if questions or (drafted and name in {"draft_plan", "propose_revision", "request_clarification"}):
+                    if questions or (drafted and name in {"draft_plan", "draft_followup", "propose_revision", "request_clarification"}):
                         observation = {"status": "DENIED"}
                     elif query_only and name != "get_run":
                         observation = {"status": "DENIED", "reason": "本轮仅允许纠正查询参数"}
@@ -766,6 +895,9 @@ class Conversation:
                     elif key in seen:
                         observation = {"status": "REPEATED", "previous_status": seen[key]}
                         code = "NO_PROGRESS"
+                    elif not self._trace.allowance.take_tool(name):
+                        exhausted = True
+                        observation = {"status": "DENIED", "reason": "工具调用额度已用完"}
                     else:
                         repeat = False
                         from pig_agent.platform_core.lifecycle import Lifecycle
@@ -797,12 +929,11 @@ class Conversation:
                                 elif name == "get_step_summary" and set(args) == {"step"}:
                                     observation = safe_run(queried_run)["steps"][args["step"]]
                                 elif name == "propose_revision" and set(args) == {"step", "reason", "proposal"}:
-                                    if budget.replans >= self.policy.replans:
-                                        raise InvalidAction("REPLAN_LIMIT")
                                     suggestion = propose(queried_run, **args)
                                     suggestion.update(affected(queried_run, args["step"]))
+                                    if not budget.claim_replan(self.session_replans):
+                                        raise InvalidAction("REPLAN_LIMIT")
                                     suggestions.append(suggestion)
-                                    budget.replans += 1
                                     observation = dict(status="SUGGESTED", **suggestion)
                                 else:
                                     observation = {"status": "DENIED"}
@@ -824,6 +955,9 @@ class Conversation:
                                             if node["status"] in {"FAILED", "BLOCKED"} or
                                             (node.get("business") or {}).get("can_use_downstream") is False
                                         ]
+                            elif name == "draft_followup" and not drafted and not questions and not suggestions:
+                                observation = self._draft({}, list(citations), option=args["option"])
+                                drafted = True
                             elif name == "draft_plan" and not drafted and not questions and not suggestions and set(args) == (
                                 {"patch", "goals"} if self.new_analysis else {"patch"}
                             ):
@@ -891,6 +1025,10 @@ class Conversation:
                 )
                 if uncertain:
                     break
+            if drafted and trial:
+                answer = "已生成待确认的比较草案，请核对候选与验证条件。"
+                structured = dict(answer=answer, limitations=[], evidence_ids=[])
+                break
             if uncertain:
                 answer = "无法核对本次提交，已停止写入。请先查看方案列表和当前状态。"
                 break
@@ -935,14 +1073,14 @@ class Conversation:
                              or any(s.get("summary", {}).get("decision_models")
                                     for s in queried_run["steps"].values()))) or any(
                 r.get("verdict") in ("blocked", "replan") for r in (results or {}).values())
-            if strategy_notes or safety_review or QUANTITY.search(re.sub(r"\[\d+\]", "", prose)):
+            if (queried_run and ("report" in required or "comparison" in required)) or strategy_notes or safety_review or QUANTITY.search(re.sub(r"\[\d+\]", "", prose)):
                 if drafted:
                     answer = "已生成待确认方案，具体参数请核对方案卡。"
                     checked = True
                 elif queried_run:
-                    report = safe_run(queried_run).get("execution_report", {})
-                    answer = "\n".join(render(s) for s in report.get("steps", {}).values()) or "运行尚未产生可核验结论。"
-                    for event in report.get("consistency_events", []):
+                    execution_report = safe_run(queried_run).get("execution_report", {})
+                    answer = "\n".join(render(s) for s in execution_report.get("steps", {}).values()) or "运行尚未产生可核验结论。"
+                    for event in execution_report.get("consistency_events", []):
                         action = "重算仍未通过，已阻断" if event["action"] == "blocked" else "已触发重算"
                         answer += f"\n{event['step']} {action}。{event['message']}"
                     if queried_run.get("preview"):
@@ -976,6 +1114,10 @@ class Conversation:
         # 只写动作数量与检索状态，网站消息由当前用户的对话库另行保存。
         log_event(self.agent.store.root, "chat.completed", retrieval=knowledge["status"],
                   actions=len(actions), citations=len(citations), drafted=drafted)
+        if exhausted:
+            result["budget_exhausted"] = True
+        if checked and queried_run and not drafted:
+            result["verified_report"] = True
         if drafted:
             result["plan"] = plan_card(self.plan)
         if self.run_id:

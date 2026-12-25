@@ -37,6 +37,8 @@ class LLMClient:
                 raise ValueError("请在 config.ini 的 [llm] 填写 key，或设置 LLM_API_KEY 后再使用自然语言对话")
             raise ValueError(f"缺少 [{section}] 的模型凭据")
         self.model = setting(config, section, "model").strip()
+        from .model_profile import ModelProfile
+        self.profile = ModelProfile.read(config, section, self.model, base_url)
         self.thinking = setting(config, section, "thinking", "").strip()
         if self.thinking not in ("", "enabled", "disabled"):
             raise ValueError("thinking 只能为 enabled、disabled 或空")
@@ -54,6 +56,7 @@ class LLMClient:
         *,
         tools: Sequence[ChatCompletionToolParam] = (),
         max_tokens: int | None = None,
+        schema: dict | None = None,
     ) -> ChatCompletion:
         """发送对话历史并等待完整响应。
 
@@ -61,12 +64,16 @@ class LLMClient:
         返回 SDK 的完整响应。调用方从 choices 中读取文本或工具请求的 ID 和参数。
         """
         # 只发送标准对话参数，兼容不同服务端的工具调用接口。
+        options = self.profile.options(schema)
+        if tools and schema:
+            raise ValueError("结构化输出不能与业务工具混用")
         return self._client.chat.completions.create(
             model=self.model,
             extra_body={"thinking": {"type": self.thinking}} if self.thinking else None,
             messages=messages,
             # 缺省的可选参数由 SDK 省略，使用服务端默认配置。
-            tools=tools or omit,
+            tools=options.pop("tools", tools or omit),
+            **options,
             max_tokens=max_tokens if max_tokens is not None else omit,
         )
 

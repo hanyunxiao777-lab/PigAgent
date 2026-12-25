@@ -174,7 +174,7 @@ def planning_context(session, text):
 def planning_tools(available, text, focused, drafted):
     """只在已授权集合内缩减动作。仅记录需求时不让模型保存草案，问答仍可使用检索工具。"""
     if _NO_DRAFT.search(text):
-        return [t for t in available if t["function"]["name"] != "draft_plan"]
+        return [t for t in available if t["function"]["name"] not in {"draft_plan","draft_followup"}]
     if not focused:
         return available
     if drafted:

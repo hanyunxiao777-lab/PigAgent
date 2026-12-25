@@ -104,7 +104,7 @@ class Inspections:
         status = "DENIED"
         self.remaining = max(0, self.remaining - 1)
         try:
-            if not allowed or not trace.allowance.take_inspection():
+            if not allowed or not trace.allowance.take_inspection(name):
                 if allowed:
                     self.remaining = 0
                 return label, {"error": "工具不可用或额度不足"}

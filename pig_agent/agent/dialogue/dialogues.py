@@ -60,7 +60,7 @@ class Dialogues:
     @staticmethod
     def _public(chat):
         """结构化记忆只供服务端恢复，列表、历史及发送响应均沿用原有公开字段。"""
-        return {k: v for k, v in chat.items() if k not in {"_task_state", "_pending"}}
+        return {k: v for k, v in chat.items() if k not in {"_task_state", "_pending", "_decisions", "_replans", "_constraints"}}
 
     def _read(self, con, key):
         """从当前用户库按精确编号读取对话。编号不能用作任意文件名。"""
@@ -122,6 +122,9 @@ class Dialogues:
             session.checkpoint_scope = (key, revision)
             try:
                 session.turn_number = revision
+                session.prior_decisions = chat.get("_decisions", []) if session.policy.memory else []
+                session.working_constraints = chat.get("_constraints", []) if session.policy.memory else []
+                session.session_replans = chat.get("_replans", 0)
                 memory = chat.pop("_task_state", None)
                 if session.policy.task_state and session.new_analysis and memory:
                     session.task_state = TaskState(**memory)
@@ -147,6 +150,9 @@ class Dialogues:
                     if chat.get("_pending"):
                         raise ValueError("请先批准或驳回校正预览")
                     reply = session.ask(text)["reply"]
+                    chat["_decisions"] = session.prior_decisions
+                    chat["_replans"] = session.session_replans
+                    chat["_constraints"] = session.working_constraints
                     if reply["facts"].get("quality_examples") and request:
                         reply["facts"]["quality_source"] = request["inputs"]
                 if session.plan:

@@ -35,7 +35,20 @@ class Task(Contract):
         return self
 
 
+class IntentSpec(Contract):
+    deliverables: list[Literal["quality", "comparison_draft", "comparison", "plan",
+                               "report", "run", "answer"]] = Field(max_length=7)
+    operation: Literal["read", "inspect", "draft", "revise"]
+    quality_first: bool = False
+    # Exact user phrases, never executable instructions or grants.
+    constraints: list[Annotated[str, Field(min_length=2, max_length=120)]] = Field(default_factory=list, max_length=8)
+    release: list[str] = Field(default_factory=list, max_length=8)
+
+
 class Plan(Contract):
+    specification: IntentSpec | None = None
+    intent: Literal["ANSWER", "CLARIFY", "INSPECT", "CREATE", "REVIEW", "EXTEND",
+                    "MODIFY", "COMPARE", "REPLAN", "RESUME"] | None = None
     route: Literal["knowledge", "inspect", "planning"]
     tasks: list[Task] = Field(min_length=1, max_length=16)
 
@@ -66,7 +79,15 @@ class Arbitration(Contract):
     decision: Literal["retain", "warn", "replan"]
 
 
+class FollowupAdvice(Contract):
+    action: Literal["accept", "supplement", "compare", "revise", "consult"]
+    steps: list[Text] = Field(min_length=1, max_length=8)
+    option: int | None = Field(default=None, ge=0, le=4)
+    peer: Role | None = None
+
+
 class Finish(Contract):
+    followup: FollowupAdvice | None = None
     action: Literal["finish"]
     verdict: Verdict
     summary: Text = Field(max_length=600)
@@ -106,6 +127,25 @@ class Trait(Contract):
 
 class Requirements(Contract):
     goal: Literal[*GOALS]
+
+
+class TrialChoice(Contract):
+    action: Literal["draft_followup", "request_clarification"]
+    option: Literal[0] | None = None
+    question: str | None = Field(default=None, max_length=300)
+
+    @model_validator(mode="after")
+    def validate_choice(self):
+        if self.action == "draft_followup":
+            if type(self.option) is not int or self.option != 0 or self.question is not None:
+                raise ValueError("试算必须选择当前候选编号")
+        elif self.option is not None or not (self.question or "").strip():
+            raise ValueError("需要明确的澄清问题")
+        return self
+
+
+class FollowUpDraft(Contract):
+    option: Annotated[int, Field(ge=0, le=4, strict=True)]
 
 
 class Draft(Contract):
@@ -150,6 +190,8 @@ DIALOGUE_TOOLS = ToolRegistry((
     dialogue_tool("request_clarification", "请用户澄清一个问题。", Question, READ_ROUTES | {"knowledge"}),
     dialogue_tool("inspect_dataset", "预检绑定档案的覆盖与缺件。"),
     dialogue_tool("retrieve_evidence", "检索授权知识。", Query, READ_ROUTES | {"knowledge"}),
+    dialogue_tool("draft_followup", "起草已核验的后续方案。option 为当前 options 中的编号。",
+                  FollowUpDraft, frozenset({"diagnosis"}), "draft"),
     dialogue_tool("draft_plan", "创建或修订待确认方案。patch 仅包括用户授权的技术配置。",
                   Draft, frozenset({"planning", "diagnosis"}), "draft"),
     dialogue_tool("get_run", "查询绑定运行。编号由服务端绑定。", routes=RUN_ROUTES),

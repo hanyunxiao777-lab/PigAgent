@@ -34,6 +34,7 @@ def finish_cancel(run):
         if step["status"] in ("PENDING", "READY", "PAUSED", "RUNNING", "CANCELLING", "RETRY_WAIT"):
             step.update(status="CANCELLED", ended_at=time())
     run.update(status="CANCELLED", cancelled_at=time(), ended_at=time())
+    run["execution_feedback"] = execution_feedback(run)
 
 
 def control_branch(store, run_id, step, action, version):
@@ -59,6 +60,23 @@ def control_branch(store, run_id, step, action, version):
         advance(run)
         if queued and run["status"] == "RUNNING":
             run["status"] = "QUEUED"
+
+
+def execution_feedback(run):
+    """在终态事务内登记后续复核。仅保存步骤引用，不在调度器内请求模型。"""
+    from pig_agent.domains.breeding.tool_catalog import CALCULATIONS
+    failed, held, checks = [], [], {}
+    for key, step in run["steps"].items():
+        broken = step["status"] in {"FAILED", "BLOCKED", "CANCELLED"}
+        restricted = (step.get("business") or {}).get("can_use_downstream") is False
+        if broken:
+            failed.append(key)
+        if restricted:
+            held.append(key)
+        spec = CALCULATIONS.get(step.get("tool_id"))
+        if (broken or restricted) and spec and spec.stage == "worker":
+            checks.setdefault(spec.owner, []).append(key)
+    return dict(status=run["status"], failed=failed, held=held, checks=checks)
 
 
 def advance(run):
@@ -120,3 +138,4 @@ def advance(run):
     else:
         state = "BLOCKED"
     run.update(status=state, ended_at=time())
+    run["execution_feedback"] = execution_feedback(run)

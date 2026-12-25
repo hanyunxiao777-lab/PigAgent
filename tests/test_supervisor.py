@@ -188,6 +188,26 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(state["replans"], 1)
         self.assertNotEqual(state["results"]["quality"]["screened"], 999999)
 
+    def test_extra_prerequisite(self):
+        plan = {"route": "inspect", "tasks": [
+            dict(agent="quality", goal="核查", after=[]),
+            dict(agent="knowledge", goal="释义", after=[]),
+            dict(agent="modeling", goal="模型", after=["quality"])]}
+        replacement = {"route": "inspect", "tasks": [
+            dict(agent="genomics", goal="基因型检查", after=["quality"]),
+            dict(agent="modeling", goal="模型", after=["quality", "genomics"])]}
+        session = self.intelligent_session(plan, "释义", replacement)
+        state = session.ask("核查后检查基因型并推荐模型")["reply"]["facts"]["supervisor"]
+        self.assertEqual(state["waves"], [["knowledge", "quality"], ["genomics"], ["modeling"]])
+        self.assertIn("ADD_TASK", [item["op"] for item in state["amendments"]])
+
+    def test_leaf_replan_is_not_empty(self):
+        plan = dict(route="inspect", tasks=[dict(agent="quality", goal="核查", after=[])])
+        session = self.intelligent_session(plan, "核查")
+        facts = session.ask("检查表型质量")["reply"]["facts"]
+        self.assertEqual(facts["supervisor"]["waves"], [["quality"], ["quality"]])
+        self.assertNotEqual(facts["delivery"]["status"], "COMPLETED")
+
     def test_dynamic_replan(self):
         plan = {"route": "inspect", "tasks": [
             dict(agent="quality", goal="核查", after=[]),
